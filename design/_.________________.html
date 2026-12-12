@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+
+<html dir="rtl" lang="fa"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>داشبورد مدرس | کلاس‌یار</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "secondary-container": "#dae2fd",
+            "on-primary-fixed": "#00174b",
+            "background": "#f7f9fb",
+            "on-surface": "#191c1e",
+            "surface-tint": "#0053db",
+            "on-tertiary-fixed": "#002113",
+            "surface-container-lowest": "#ffffff",
+            "primary": "#004ac6",
+            "inverse-on-surface": "#eff1f3",
+            "on-surface-variant": "#434655",
+            "on-error": "#ffffff",
+            "surface-container-low": "#f2f4f6",
+            "tertiary-fixed": "#6ffbbe",
+            "on-primary-fixed-variant": "#003ea8",
+            "outline-variant": "#c3c6d7",
+            "inverse-primary": "#b4c5ff",
+            "on-secondary-container": "#5c647a",
+            "on-secondary-fixed": "#131b2e",
+            "tertiary": "#006242",
+            "error": "#ba1a1a",
+            "error-container": "#ffdad6",
+            "primary-container": "#2563eb",
+            "on-tertiary": "#ffffff",
+            "outline": "#737686",
+            "on-background": "#191c1e",
+            "secondary-fixed-dim": "#bec6e0",
+            "on-tertiary-container": "#bdffdb",
+            "inverse-surface": "#2d3133",
+            "surface-variant": "#e0e3e5",
+            "on-secondary-fixed-variant": "#3f465c",
+            "secondary-fixed": "#dae2fd",
+            "tertiary-container": "#007d55",
+            "on-secondary": "#ffffff",
+            "surface-dim": "#d8dadc",
+            "on-tertiary-fixed-variant": "#005236",
+            "tertiary-fixed-dim": "#4edea3",
+            "surface-container": "#eceef0",
+            "primary-fixed-dim": "#b4c5ff",
+            "on-primary-container": "#eeefff",
+            "secondary": "#565e74",
+            "surface-container-high": "#e6e8ea",
+            "surface-bright": "#f7f9fb",
+            "surface": "#f7f9fb",
+            "on-primary": "#ffffff",
+            "on-error-container": "#93000a",
+            "primary-fixed": "#dbe1ff",
+            "surface-container-highest": "#e0e3e5"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "space-lg": "1.5rem",
+            "margin": "1.5rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "label-lg": ["Vazirmatn"],
+            "title-lg": ["Vazirmatn"],
+            "label-md": ["Vazirmatn"],
+            "headline-sm": ["Vazirmatn"],
+            "headline-md": ["Vazirmatn"],
+            "body-md": ["Vazirmatn"],
+            "label-sm": ["Vazirmatn"],
+            "title-md": ["Vazirmatn"],
+            "headline-lg": ["Vazirmatn"],
+            "body-sm": ["Vazirmatn"],
+            "body-lg": ["Vazirmatn"],
+            "headline-lg-mobile": ["Vazirmatn"]
+          },
+          "fontSize": {
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "title-lg": ["18px", { "lineHeight": "28px", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "headline-sm": ["20px", { "lineHeight": "30px", "fontWeight": "600" }],
+            "headline-md": ["24px", { "lineHeight": "36px", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "fontWeight": "500" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-lg": ["32px", { "lineHeight": "48px", "fontWeight": "700" }],
+            "body-sm": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "400" }],
+            "headline-lg-mobile": ["24px", { "lineHeight": "36px", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Vazirmatn', sans-serif;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background min-h-screen flex flex-col">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-30 w-full bg-surface-container-lowest dark:bg-inverse-surface shadow-sm dark:shadow-none">
+<div class="flex justify-between items-center w-full px-4 md:px-6 max-w-7xl mx-auto h-16">
+<!-- Right: Mobile Menu Button + Brand Logo -->
+<div class="flex items-center gap-3">
+<button aria-label="باز کردن منو" class="lg:hidden p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors" id="mobile-menu-btn" type="button">
+<span class="material-symbols-outlined">menu</span>
+</button>
+<a class="flex items-center gap-2.5 text-title-lg font-title-lg font-bold text-primary dark:text-inverse-primary tracking-tight" href="#">
+<span class="w-9 h-9 rounded-xl bg-primary text-on-primary flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-[20px]">school</span>
+</span>
+<span>کلاس‌یار</span>
+</a>
+</div>
+<!-- Center: Desktop Navigation Links -->
+<nav class="hidden md:flex items-center gap-6">
+<a class="font-label-lg text-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-surface-dim hover:text-on-surface dark:hover:text-inverse-on-surface px-2 py-1 rounded-lg transition-all duration-200" href="#">صفحه اصلی</a>
+<a class="font-label-lg text-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-surface-dim hover:text-on-surface dark:hover:text-inverse-on-surface px-2 py-1 rounded-lg transition-all duration-200" href="#">ورود دانش‌آموز</a>
+<a class="font-label-lg text-label-lg text-on-surface-variant dark:text-surface-variant hover:bg-surface-container-low dark:hover:bg-surface-dim hover:text-on-surface dark:hover:text-inverse-on-surface px-2 py-1 rounded-lg transition-all duration-200" href="#">ورود مدرس</a>
+<a class="font-label-lg text-label-lg text-primary dark:text-inverse-primary font-bold border-b-2 border-primary pb-1 transition-all duration-200" href="#">داشبورد مدرس</a>
+</nav>
+<!-- Left: Trailing Actions + Profile -->
+<div class="flex items-center gap-2 md:gap-3">
+<button class="hidden sm:inline-flex items-center gap-1.5 bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg px-3.5 py-2 rounded-lg transition-all duration-200 active:scale-95" type="button">
+<span class="material-symbols-outlined text-[18px]">add_circle</span>
+<span>ایجاد کلاس</span>
+</button>
+<button aria-label="اعلان‌ها" class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors relative" type="button">
+<span class="material-symbols-outlined text-[22px]">notifications</span>
+<span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-error"></span>
+</button>
+<button aria-label="تنظیمات" class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors" type="button">
+<span class="material-symbols-outlined text-[22px]">settings</span>
+</button>
+<div class="w-9 h-9 rounded-full overflow-hidden border border-outline-variant/60 shrink-0">
+<img alt="تصویر پروفایل کاربر" class="w-full h-full object-cover" data-alt="A clean, modern portrait of a friendly Iranian male university professor in his late 30s wearing a neat navy blazer and crisp white shirt, standing in a bright minimalist studio with soft daylight, high-key light-mode aesthetic, calm and trustworthy expression, subtle cool slate background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD1e_tr-P1auOY-qyWWaRiqtpi3m1p5qdfqaF0f0z3t2GBVyCMohLwMcl1SvK9ogVMKiMqcaamGUb4mA1C5WjE6qRSZoiUeZJvZZgYB8HU2MS93e0fN17zQPcfxnSCbszftfMyFW4K4j3stlHjfouvCPdMnXBsjITqwjcB4b8vZOEEVLe2AtEdna7XKLUxTCVhL0b10WybE7XFHP0XTr5y1B-Mjo8A3uHLIqyBvNAu0"/>
+</div>
+</div>
+</div>
+</header>
+<!-- Main Shell: SideNavBar + Content -->
+<div class="flex-1 flex max-w-7xl w-full mx-auto relative">
+<!-- Mobile Backdrop -->
+<div class="fixed inset-0 bg-on-surface/40 z-40 hidden lg:hidden backdrop-blur-xs" id="mobile-backdrop"></div>
+<!-- SideNavBar (Docked Right on RTL Desktop, Slide-over on Mobile) -->
+<aside class="fixed lg:sticky top-0 lg:top-16 right-0 z-50 lg:z-20 h-screen lg:h-[calc(100vh-4rem)] w-64 shrink-0 bg-surface-container-low dark:bg-inverse-surface transform translate-x-full lg:translate-x-0 transition-transform duration-300 ease-out flex flex-col justify-between p-4" id="sidebar">
+<div class="space-y-6">
+<!-- Sidebar Header -->
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-3">
+<div class="w-11 h-11 rounded-full overflow-hidden border border-outline-variant/60 shrink-0">
+<img alt="آواتار مدرس" class="w-full h-full object-cover" data-alt="A professional headshot of an experienced Persian educator wearing glasses and a dark navy jacket, soft studio lighting against a clean light gray background, modern corporate minimalist aesthetic, warm and approachable demeanor." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBnxX2mwqx-eWDybpt8ZaOkVW5eNgpeaUvbAlGUecgwCYcq31GiGD4vkudp3mkhUmZKe4kzRqRrOxge7RyBtpLXndB_ZCQMyP4nTeVIWUW0wqb2ZCumuRjyTOUafsLjZS0YmNU0IG9dllteegdWnylc-TYuE_naKOd3prhfWk6b7imK4f52jdPZy7fkqtwXxkYQXQoKheJ4miDCt0gNPXCpQIJJkP3b6Tplpiy2aVvW"/>
+</div>
+<div>
+<h2 class="font-title-md text-title-md text-on-surface">پنل مدرس</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">مدیریت کلاس‌های آنلاین</p>
+</div>
+</div>
+<button aria-label="بستن منو" class="lg:hidden p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container" id="close-sidebar-btn" type="button">
+<span class="material-symbols-outlined">close</span>
+</button>
+</div>
+<!-- Sidebar CTA -->
+<button class="w-full flex items-center justify-center gap-2 bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg py-2.5 px-4 rounded-xl shadow-sm transition-all duration-200 active:scale-95" type="button">
+<span class="material-symbols-outlined text-[20px]">add_circle</span>
+<span>کلاس جدید</span>
+</button>
+<!-- Primary Navigation Tabs -->
+<nav class="space-y-1.5">
+<a class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-surface-container-lowest text-primary dark:text-inverse-primary font-bold shadow-xs transition-all duration-200 active:scale-95" href="#">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">dashboard</span>
+<span class="font-label-lg text-label-lg">داشبورد</span>
+</a>
+<a class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-on-surface-variant dark:text-surface-variant hover:bg-surface-container dark:hover:bg-surface-dim hover:text-on-surface dark:hover:text-inverse-on-surface transition-all duration-200 active:scale-95" href="#">
+<span class="material-symbols-outlined text-[20px]">video_camera_front</span>
+<span class="font-label-lg text-label-lg">کلاس‌های من</span>
+</a>
+<a class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-on-surface-variant dark:text-surface-variant hover:bg-surface-container dark:hover:bg-surface-dim hover:text-on-surface dark:hover:text-inverse-on-surface transition-all duration-200 active:scale-95" href="#">
+<span class="material-symbols-outlined text-[20px]">add_circle</span>
+<span class="font-label-lg text-label-lg">ایجاد کلاس</span>
+</a>
+<a class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-on-surface-variant dark:text-surface-variant hover:bg-surface-container dark:hover:bg-surface-dim hover:text-on-surface dark:hover:text-inverse-on-surface transition-all duration-200 active:scale-95" href="#">
+<span class="material-symbols-outlined text-[20px]">group</span>
+<span class="font-label-lg text-label-lg">مدیریت دانش‌آموزان</span>
+</a>
+</nav>
+</div>
+<!-- Footer Tabs -->
+<div class="pt-4 border-t border-outline-variant/40 space-y-1.5">
+<a class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-on-surface-variant dark:text-surface-variant hover:bg-surface-container dark:hover:bg-surface-dim hover:text-on-surface dark:hover:text-inverse-on-surface transition-all duration-200 active:scale-95" href="#quick-access">
+<span class="material-symbols-outlined text-[20px]">lock_reset</span>
+<span class="font-label-lg text-label-lg">تغییر رمز عبور</span>
+</a>
+<a class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-error hover:bg-error-container/50 transition-all duration-200 active:scale-95" href="#">
+<span class="material-symbols-outlined text-[20px]">logout</span>
+<span class="font-label-lg text-label-lg">خروج</span>
+</a>
+</div>
+</aside>
+<!-- Main Dashboard Canvas -->
+<main class="flex-1 p-4 md:p-6 space-y-6 min-w-0">
+<!-- Page Header + Prominent CTA -->
+<section class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-surface-container-lowest p-5 md:p-6 rounded-xl border border-outline-variant/40 shadow-xs">
+<div class="space-y-1">
+<div class="flex items-center gap-2">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-md text-label-md">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+              ترم بهار ۱۴۰۴
+            </span>
+</div>
+<h1 class="font-headline-md text-headline-md text-on-surface">سلام استاد، به داشبورد کلاس‌یار خوش آمدید</h1>
+<p class="font-body-md text-body-md text-on-surface-variant">وضعیت کلاس‌های آنلاین، کدهای دعوت و دانش‌آموزان خود را از اینجا مدیریت کنید.</p>
+</div>
+<button class="inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg px-5 py-3 rounded-xl shadow-sm transition-all duration-200 active:scale-95 shrink-0" type="button">
+<span class="material-symbols-outlined text-[22px]">add_circle</span>
+<span>ساخت کلاس جدید</span>
+</button>
+</section>
+<!-- Short Stats Cards (Bento Grid) -->
+<section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+<!-- Stat 1 -->
+<div class="bg-surface-container-lowest p-5 rounded-xl border border-outline-variant/40 flex items-center justify-between">
+<div class="space-y-1">
+<p class="font-body-sm text-body-sm text-on-surface-variant">کلاس‌های فعال</p>
+<p class="font-headline-md text-headline-md text-on-surface">۴ کلاس</p>
+<span class="inline-block font-label-sm text-label-sm text-tertiary">آماده برگزاری</span>
+</div>
+<div class="w-12 h-12 rounded-xl bg-primary-fixed text-primary flex items-center justify-center">
+<span class="material-symbols-outlined text-[26px]">video_camera_front</span>
+</div>
+</div>
+<!-- Stat 2 -->
+<div class="bg-surface-container-lowest p-5 rounded-xl border border-outline-variant/40 flex items-center justify-between">
+<div class="space-y-1">
+<p class="font-body-sm text-body-sm text-on-surface-variant">کل دانش‌آموزان</p>
+<p class="font-headline-md text-headline-md text-on-surface">۱۲۸ نفر</p>
+<span class="inline-block font-label-sm text-label-sm text-primary">+۱۲ نفر این هفته</span>
+</div>
+<div class="w-12 h-12 rounded-xl bg-secondary-container text-primary flex items-center justify-center">
+<span class="material-symbols-outlined text-[26px]">group</span>
+</div>
+</div>
+<!-- Stat 3 -->
+<div class="bg-surface-container-lowest p-5 rounded-xl border border-outline-variant/40 flex items-center justify-between">
+<div class="space-y-1">
+<p class="font-body-sm text-body-sm text-on-surface-variant">ساعات تدریس آنلاین</p>
+<p class="font-headline-md text-headline-md text-on-surface">۳۶ ساعت</p>
+<span class="inline-block font-label-sm text-label-sm text-on-surface-variant">در ماه جاری</span>
+</div>
+<div class="w-12 h-12 rounded-xl bg-tertiary-fixed text-tertiary flex items-center justify-center">
+<span class="material-symbols-outlined text-[26px]">schedule</span>
+</div>
+</div>
+<!-- Stat 4 -->
+<div class="bg-surface-container-lowest p-5 rounded-xl border border-outline-variant/40 flex items-center justify-between">
+<div class="space-y-1">
+<p class="font-body-sm text-body-sm text-on-surface-variant">کلاس‌های پایان‌یافته</p>
+<p class="font-headline-md text-headline-md text-on-surface">۹ کلاس</p>
+<span class="inline-block font-label-sm text-label-sm text-on-surface-variant">آرشیو شده</span>
+</div>
+<div class="w-12 h-12 rounded-xl bg-surface-container-high text-on-surface-variant flex items-center justify-center">
+<span class="material-symbols-outlined text-[26px]">task_alt</span>
+</div>
+</div>
+</section>
+<!-- Created Classes Section -->
+<section class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 overflow-hidden">
+<div class="p-5 border-b border-outline-variant/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">کلاس‌های ساخته‌شده</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">کد ۶ رقمی هر کلاس را کپی کرده و در اختیار دانش‌آموزان قرار دهید.</p>
+</div>
+<div class="flex items-center gap-2">
+<button class="filter-btn px-3 py-1.5 rounded-lg font-label-md text-label-md bg-primary-fixed text-on-primary-fixed transition-colors" data-filter="all" type="button">همه</button>
+<button class="filter-btn px-3 py-1.5 rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-low transition-colors" data-filter="active" type="button">فعال</button>
+<button class="filter-btn px-3 py-1.5 rounded-lg font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-low transition-colors" data-filter="ended" type="button">پایان‌یافته</button>
+</div>
+</div>
+<!-- Classes Grid -->
+<div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-4" id="classes-grid">
+<!-- Class Card 1 (Active) -->
+<article class="class-card p-5 rounded-xl bg-surface-container-low/60 border border-outline-variant/50 hover:border-primary/40 transition-all flex flex-col justify-between gap-4" data-status="active">
+<div class="flex items-start justify-between gap-3">
+<div class="space-y-1">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-md text-label-md">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                  فعال
+                </span>
+<h3 class="font-title-lg text-title-lg text-on-surface pt-1">ریاضی گسسته - پایه دوازدهم</h3>
+</div>
+<div class="flex items-center gap-1 text-on-surface-variant font-body-sm text-body-sm bg-surface-container-lowest px-2.5 py-1 rounded-lg border border-outline-variant/40">
+<span class="material-symbols-outlined text-[16px]">group</span>
+<span>۳۴ دانش‌آموز</span>
+</div>
+</div>
+<div class="flex items-center justify-between bg-surface-container-lowest px-3.5 py-2.5 rounded-lg border border-outline-variant/40">
+<div class="flex items-center gap-2">
+<span class="font-body-sm text-body-sm text-on-surface-variant">کد اختصاصی:</span>
+<span class="font-title-md text-title-md text-primary tracking-widest" dir="ltr">482915</span>
+</div>
+<button class="inline-flex items-center gap-1 text-primary hover:bg-primary-fixed/60 px-2.5 py-1 rounded-lg font-label-md text-label-md transition-colors active:scale-95" onclick="copyCode('482915')" type="button">
+<span class="material-symbols-outlined text-[16px]">content_copy</span>
+<span>کپی</span>
+</button>
+</div>
+<div class="flex items-center justify-between gap-3 pt-1">
+<span class="font-body-sm text-body-sm text-on-surface-variant">شنبه و دوشنبه • ساعت ۱۶:۰۰</span>
+<a class="inline-flex items-center gap-1.5 bg-tertiary hover:bg-tertiary-container text-on-tertiary font-label-lg text-label-lg px-4 py-2 rounded-lg transition-all duration-200 active:scale-95" href="#">
+<span class="material-symbols-outlined text-[18px]">login</span>
+<span>ورود به کلاس آنلاین</span>
+</a>
+</div>
+</article>
+<!-- Class Card 2 (Active) -->
+<article class="class-card p-5 rounded-xl bg-surface-container-low/60 border border-outline-variant/50 hover:border-primary/40 transition-all flex flex-col justify-between gap-4" data-status="active">
+<div class="flex items-start justify-between gap-3">
+<div class="space-y-1">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-md text-label-md">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                  فعال
+                </span>
+<h3 class="font-title-lg text-title-lg text-on-surface pt-1">فیزیک مکانیک و حرکت‌شناسی</h3>
+</div>
+<div class="flex items-center gap-1 text-on-surface-variant font-body-sm text-body-sm bg-surface-container-lowest px-2.5 py-1 rounded-lg border border-outline-variant/40">
+<span class="material-symbols-outlined text-[16px]">group</span>
+<span>۲۸ دانش‌آموز</span>
+</div>
+</div>
+<div class="flex items-center justify-between bg-surface-container-lowest px-3.5 py-2.5 rounded-lg border border-outline-variant/40">
+<div class="flex items-center gap-2">
+<span class="font-body-sm text-body-sm text-on-surface-variant">کد اختصاصی:</span>
+<span class="font-title-md text-title-md text-primary tracking-widest" dir="ltr">739204</span>
+</div>
+<button class="inline-flex items-center gap-1 text-primary hover:bg-primary-fixed/60 px-2.5 py-1 rounded-lg font-label-md text-label-md transition-colors active:scale-95" onclick="copyCode('739204')" type="button">
+<span class="material-symbols-outlined text-[16px]">content_copy</span>
+<span>کپی</span>
+</button>
+</div>
+<div class="flex items-center justify-between gap-3 pt-1">
+<span class="font-body-sm text-body-sm text-on-surface-variant">یکشنبه و سه‌شنبه • ساعت ۱۸:۳۰</span>
+<a class="inline-flex items-center gap-1.5 bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg px-4 py-2 rounded-lg transition-all duration-200 active:scale-95" href="#">
+<span class="material-symbols-outlined text-[18px]">login</span>
+<span>ورود به کلاس آنلاین</span>
+</a>
+</div>
+</article>
+<!-- Class Card 3 (Active) -->
+<article class="class-card p-5 rounded-xl bg-surface-container-low/60 border border-outline-variant/50 hover:border-primary/40 transition-all flex flex-col justify-between gap-4" data-status="active">
+<div class="flex items-start justify-between gap-3">
+<div class="space-y-1">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-md text-label-md">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                  فعال
+                </span>
+<h3 class="font-title-lg text-title-lg text-on-surface pt-1">مبانی برنامه‌نویسی پایتون</h3>
+</div>
+<div class="flex items-center gap-1 text-on-surface-variant font-body-sm text-body-sm bg-surface-container-lowest px-2.5 py-1 rounded-lg border border-outline-variant/40">
+<span class="material-symbols-outlined text-[16px]">group</span>
+<span>۴۲ دانش‌آموز</span>
+</div>
+</div>
+<div class="flex items-center justify-between bg-surface-container-lowest px-3.5 py-2.5 rounded-lg border border-outline-variant/40">
+<div class="flex items-center gap-2">
+<span class="font-body-sm text-body-sm text-on-surface-variant">کد اختصاصی:</span>
+<span class="font-title-md text-title-md text-primary tracking-widest" dir="ltr">195638</span>
+</div>
+<button class="inline-flex items-center gap-1 text-primary hover:bg-primary-fixed/60 px-2.5 py-1 rounded-lg font-label-md text-label-md transition-colors active:scale-95" onclick="copyCode('195638')" type="button">
+<span class="material-symbols-outlined text-[16px]">content_copy</span>
+<span>کپی</span>
+</button>
+</div>
+<div class="flex items-center justify-between gap-3 pt-1">
+<span class="font-body-sm text-body-sm text-on-surface-variant">چهارشنبه • ساعت ۱۷:۰۰</span>
+<a class="inline-flex items-center gap-1.5 bg-tertiary hover:bg-tertiary-container text-on-tertiary font-label-lg text-label-lg px-4 py-2 rounded-lg transition-all duration-200 active:scale-95" href="#">
+<span class="material-symbols-outlined text-[18px]">login</span>
+<span>ورود به کلاس آنلاین</span>
+</a>
+</div>
+</article>
+<!-- Class Card 4 (Ended) -->
+<article class="class-card p-5 rounded-xl bg-surface-container-low/60 border border-outline-variant/50 transition-all flex flex-col justify-between gap-4 opacity-90" data-status="ended">
+<div class="flex items-start justify-between gap-3">
+<div class="space-y-1">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-md text-label-md">
+<span class="w-1.5 h-1.5 rounded-full bg-outline"></span>
+                  پایان‌یافته
+                </span>
+<h3 class="font-title-lg text-title-lg text-on-surface pt-1">آمادگی آزمون المپیاد ریاضی</h3>
+</div>
+<div class="flex items-center gap-1 text-on-surface-variant font-body-sm text-body-sm bg-surface-container-lowest px-2.5 py-1 rounded-lg border border-outline-variant/40">
+<span class="material-symbols-outlined text-[16px]">group</span>
+<span>۲۴ دانش‌آموز</span>
+</div>
+</div>
+<div class="flex items-center justify-between bg-surface-container-lowest px-3.5 py-2.5 rounded-lg border border-outline-variant/40">
+<div class="flex items-center gap-2">
+<span class="font-body-sm text-body-sm text-on-surface-variant">کد اختصاصی:</span>
+<span class="font-title-md text-title-md text-on-surface-variant tracking-widest" dir="ltr">604127</span>
+</div>
+<button class="inline-flex items-center gap-1 text-on-surface-variant hover:bg-surface-container px-2.5 py-1 rounded-lg font-label-md text-label-md transition-colors active:scale-95" onclick="copyCode('604127')" type="button">
+<span class="material-symbols-outlined text-[16px]">content_copy</span>
+<span>کپی</span>
+</button>
+</div>
+<div class="flex items-center justify-between gap-3 pt-1">
+<span class="font-body-sm text-body-sm text-on-surface-variant">اتمام دوره: اسفند ۱۴۰۳</span>
+<button class="inline-flex items-center gap-1.5 bg-surface-container-high text-on-surface-variant font-label-lg text-label-lg px-4 py-2 rounded-lg cursor-not-allowed opacity-60" disabled="" type="button">
+<span class="material-symbols-outlined text-[18px]">lock</span>
+<span>ورود به کلاس آنلاین</span>
+</button>
+</div>
+</article>
+</div>
+</section>
+<!-- Quick Access Section -->
+<section class="grid grid-cols-1 md:grid-cols-2 gap-4" id="quick-access">
+<!-- Quick Access 1: Manage Students -->
+<a class="group bg-surface-container-lowest p-5 rounded-xl border border-outline-variant/40 hover:border-primary/50 transition-all flex items-center justify-between gap-4" href="#">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-xl bg-secondary-container text-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[26px]">group</span>
+</div>
+<div>
+<h3 class="font-title-md text-title-md text-on-surface group-hover:text-primary transition-colors">مدیریت دانش‌آموزان</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">مشاهده لیست حضور و غیاب، افزودن یا حذف دانش‌آموزان کلاس‌ها</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">arrow_back</span>
+</a>
+<!-- Quick Access 2: Change Teacher Password -->
+<a class="group bg-surface-container-lowest p-5 rounded-xl border border-outline-variant/40 hover:border-primary/50 transition-all flex items-center justify-between gap-4" href="#">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-xl bg-primary-fixed text-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[26px]">lock_reset</span>
+</div>
+<div>
+<h3 class="font-title-md text-title-md text-on-surface group-hover:text-primary transition-colors">تغییر رمز عبور معلم</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">به‌روزرسانی رمز عبور حساب کاربری و تنظیمات امنیتی پنل</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">arrow_back</span>
+</a>
+</section>
+</main>
+</div>
+<!-- Footer -->
+<footer class="bg-surface-container-low dark:bg-inverse-surface mt-auto">
+<div class="flex flex-col md:flex-row justify-between items-center w-full px-6 py-4 max-w-7xl mx-auto gap-3">
+<p class="font-body-sm text-body-sm text-on-surface-variant dark:text-surface-variant">© ۲۰۲۵ کلاس‌یار. تمامی حقوق محفوظ است.</p>
+<div class="flex flex-wrap items-center gap-5">
+<a class="font-label-md text-label-md text-on-surface-variant dark:text-surface-variant hover:text-primary dark:hover:text-inverse-primary transition-colors" href="#">درباره ما</a>
+<a class="font-label-md text-label-md text-on-surface-variant dark:text-surface-variant hover:text-primary dark:hover:text-inverse-primary transition-colors" href="#">راهنمای استفاده</a>
+<a class="font-label-md text-label-md text-on-surface-variant dark:text-surface-variant hover:text-primary dark:hover:text-inverse-primary transition-colors" href="#">حریم خصوصی</a>
+<a class="font-label-md text-label-md text-on-surface-variant dark:text-surface-variant hover:text-primary dark:hover:text-inverse-primary transition-colors" href="#">تماس با پشتیبانی</a>
+</div>
+</div>
+</footer>
+<!-- Toast Notification -->
+<div class="fixed bottom-6 left-6 z-50 hidden items-center gap-2 bg-inverse-surface text-inverse-on-surface px-4 py-3 rounded-xl shadow-lg font-label-lg text-label-lg" id="copy-toast">
+<span class="material-symbols-outlined text-tertiary-fixed-dim text-[20px]">check_circle</span>
+<span id="copy-toast-text">کد کلاس با موفقیت کپی شد</span>
+</div>
+<script>
+    const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+    const closeSidebarBtn = document.getElementById('close-sidebar-btn');
+    const sidebar = document.getElementById('sidebar');
+    const backdrop = document.getElementById('mobile-backdrop');
+
+    function openSidebar() {
+      sidebar.classList.remove('translate-x-full');
+      backdrop.classList.remove('hidden');
+    }
+
+    function closeSidebar() {
+      sidebar.classList.add('translate-x-full');
+      backdrop.classList.add('hidden');
+    }
+
+    mobileMenuBtn.addEventListener('click', openSidebar);
+    closeSidebarBtn.addEventListener('click', closeSidebar);
+    backdrop.addEventListener('click', closeSidebar);
+
+    function copyCode(code) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code);
+      }
+      const toast = document.getElementById('copy-toast');
+      const toastText = document.getElementById('copy-toast-text');
+      toastText.textContent = `کد اختصاصی ${code} با موفقیت کپی شد`;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 2600);
+    }
+
+    const filterBtns = document.querySelectorAll('.filter-btn');
+    const classCards = document.querySelectorAll('.class-card');
+
+    filterBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const filter = btn.getAttribute('data-filter');
+        filterBtns.forEach(b => {
+          b.classList.remove('bg-primary-fixed', 'text-on-primary-fixed');
+          b.classList.add('text-on-surface-variant', 'hover:bg-surface-container-low');
+        });
+        btn.classList.add('bg-primary-fixed', 'text-on-primary-fixed');
+        btn.classList.remove('text-on-surface-variant', 'hover:bg-surface-container-low');
+
+        classCards.forEach(card => {
+          if (filter === 'all' || card.getAttribute('data-status') === filter) {
+            card.classList.remove('hidden');
+          } else {
+            card.classList.add('hidden');
+          }
+        });
+      });
+    });
+  </script>
+</body></html>

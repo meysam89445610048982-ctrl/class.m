@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+
+<html dir="rtl" lang="fa"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>ورود مدرس | کلاس‌یار</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "secondary-container": "#dae2fd",
+            "on-primary-fixed": "#00174b",
+            "background": "#f7f9fb",
+            "on-surface": "#191c1e",
+            "surface-tint": "#0053db",
+            "on-tertiary-fixed": "#002113",
+            "surface-container-lowest": "#ffffff",
+            "primary": "#004ac6",
+            "inverse-on-surface": "#eff1f3",
+            "on-surface-variant": "#434655",
+            "on-error": "#ffffff",
+            "surface-container-low": "#f2f4f6",
+            "tertiary-fixed": "#6ffbbe",
+            "on-primary-fixed-variant": "#003ea8",
+            "outline-variant": "#c3c6d7",
+            "inverse-primary": "#b4c5ff",
+            "on-secondary-container": "#5c647a",
+            "on-secondary-fixed": "#131b2e",
+            "tertiary": "#006242",
+            "error": "#ba1a1a",
+            "error-container": "#ffdad6",
+            "primary-container": "#2563eb",
+            "on-tertiary": "#ffffff",
+            "outline": "#737686",
+            "on-background": "#191c1e",
+            "secondary-fixed-dim": "#bec6e0",
+            "on-tertiary-container": "#bdffdb",
+            "inverse-surface": "#2d3133",
+            "surface-variant": "#e0e3e5",
+            "on-secondary-fixed-variant": "#3f465c",
+            "secondary-fixed": "#dae2fd",
+            "tertiary-container": "#007d55",
+            "on-secondary": "#ffffff",
+            "surface-dim": "#d8dadc",
+            "on-tertiary-fixed-variant": "#005236",
+            "tertiary-fixed-dim": "#4edea3",
+            "surface-container": "#eceef0",
+            "primary-fixed-dim": "#b4c5ff",
+            "on-primary-container": "#eeefff",
+            "secondary": "#565e74",
+            "surface-container-high": "#e6e8ea",
+            "surface-bright": "#f7f9fb",
+            "surface": "#f7f9fb",
+            "on-primary": "#ffffff",
+            "on-error-container": "#93000a",
+            "primary-fixed": "#dbe1ff",
+            "surface-container-highest": "#e0e3e5"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "space-lg": "1.5rem",
+            "margin": "1.5rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "label-lg": ["Vazirmatn"],
+            "title-lg": ["Vazirmatn"],
+            "label-md": ["Vazirmatn"],
+            "headline-sm": ["Vazirmatn"],
+            "headline-md": ["Vazirmatn"],
+            "body-md": ["Vazirmatn"],
+            "label-sm": ["Vazirmatn"],
+            "title-md": ["Vazirmatn"],
+            "headline-lg": ["Vazirmatn"],
+            "body-sm": ["Vazirmatn"],
+            "body-lg": ["Vazirmatn"],
+            "headline-lg-mobile": ["Vazirmatn"]
+          },
+          "fontSize": {
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "title-lg": ["18px", { "lineHeight": "28px", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "headline-sm": ["20px", { "lineHeight": "30px", "fontWeight": "600" }],
+            "headline-md": ["24px", { "lineHeight": "36px", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "fontWeight": "500" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-lg": ["32px", { "lineHeight": "48px", "fontWeight": "700" }],
+            "body-sm": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "400" }],
+            "headline-lg-mobile": ["24px", { "lineHeight": "36px", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Vazirmatn', sans-serif;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-surface min-h-screen flex flex-col justify-between antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+<main class="flex-1 flex items-center justify-center p-4 sm:p-6">
+<div class="w-full max-w-md">
+<!-- Central Login Card -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/60 shadow-lg shadow-on-surface/5 p-6 sm:p-8">
+<!-- Logo & Header -->
+<div class="flex flex-col items-center text-center mb-8">
+<div class="w-14 h-14 rounded-xl bg-primary-fixed flex items-center justify-center text-primary mb-4 shadow-sm">
+<span class="material-symbols-outlined text-3xl" data-icon="school" style="font-variation-settings: 'FILL' 1;">school</span>
+</div>
+<span class="font-title-md text-title-md text-primary font-bold tracking-tight mb-1">کلاس‌یار</span>
+<h1 class="font-headline-md text-headline-md text-on-surface">ورود مدرس</h1>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">برای مدیریت کلاس‌های آنلاین وارد حساب کاربری خود شوید</p>
+</div>
+<!-- Login Form -->
+<form class="space-y-5" id="teacherLoginForm" novalidate="">
+<!-- Teacher Name Field -->
+<div>
+<label class="block font-label-lg text-label-lg text-on-surface mb-2" for="teacherName">
+              نام معلم
+            </label>
+<div class="relative">
+<span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-xl pointer-events-none" data-icon="person">person</span>
+<input autocomplete="username" class="w-full h-11 pr-10 pl-4 rounded-lg bg-surface-container-low border border-outline-variant text-on-surface font-body-md text-body-md placeholder:text-outline focus:bg-surface-container-lowest focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 focus:outline-none transition-all duration-200" id="teacherName" name="teacherName" placeholder="نام و نام خانوادگی خود را وارد کنید" required="" type="text"/>
+</div>
+</div>
+<!-- Password Field -->
+<div>
+<label class="block font-label-lg text-label-lg text-on-surface mb-2" for="password">
+              رمز عبور
+            </label>
+<div class="relative">
+<span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-xl pointer-events-none" data-icon="lock">lock</span>
+<input autocomplete="current-password" class="w-full h-11 pr-10 pl-11 rounded-lg bg-surface-container-low border border-outline-variant text-on-surface font-body-md text-body-md placeholder:text-outline focus:bg-surface-container-lowest focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 focus:outline-none transition-all duration-200" id="password" name="password" placeholder="رمز عبور خود را وارد کنید" required="" type="password"/>
+<button aria-label="نمایش یا مخفی کردن رمز عبور" class="absolute left-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors focus:outline-none focus:ring-2 focus:ring-primary-container/30" id="togglePassword" type="button">
+<span class="material-symbols-outlined text-xl block" data-icon="visibility" id="toggleIcon">visibility</span>
+</button>
+</div>
+<!-- Helper Hint -->
+<div class="flex items-center gap-1.5 mt-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-base text-primary" data-icon="info">info</span>
+<p class="font-label-md text-label-md">رمز عبور اولیه: <span class="font-bold text-on-surface" dir="ltr">8944</span></p>
+</div>
+</div>
+<!-- Error Message (Hidden by default) -->
+<div class="hidden items-center gap-2 p-3 rounded-lg bg-error-container text-on-error-container font-body-sm text-body-sm" id="formError">
+<span class="material-symbols-outlined text-lg shrink-0" data-icon="error">error</span>
+<span id="formErrorText">لطفاً نام معلم و رمز عبور را وارد کنید.</span>
+</div>
+<!-- Primary Submit Button -->
+<button class="w-full h-11 rounded-lg bg-primary-container hover:bg-primary active:scale-[0.98] text-on-primary-container font-label-lg text-label-lg flex items-center justify-center gap-2 shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary-container focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed" id="submitBtn" type="submit">
+<span id="btnText">ورود به پنل مدیریت</span>
+<span class="hidden w-4 h-4 border-2 border-on-primary-container/30 border-t-on-primary-container rounded-full animate-spin" id="btnSpinner"></span>
+</button>
+</form>
+<!-- Return to Home Link -->
+<div class="mt-6 pt-5 border-t border-outline-variant/50 text-center">
+<a class="inline-flex items-center gap-1.5 font-label-lg text-label-lg text-on-surface-variant hover:text-primary transition-colors" href="#">
+<span class="material-symbols-outlined text-lg" data-icon="arrow_forward">arrow_forward</span>
+<span>بازگشت به صفحه اصلی</span>
+</a>
+</div>
+</div>
+</div>
+</main>
+<footer class="py-4 text-center">
+<p class="font-body-sm text-body-sm text-on-surface-variant">© ۱۴۰۴ کلاس‌یار. تمامی حقوق محفوظ است.</p>
+</footer>
+<script>
+    const togglePasswordBtn = document.getElementById('togglePassword');
+    const passwordInput = document.getElementById('password');
+    const toggleIcon = document.getElementById('toggleIcon');
+    const loginForm = document.getElementById('teacherLoginForm');
+    const teacherNameInput = document.getElementById('teacherName');
+    const submitBtn = document.getElementById('submitBtn');
+    const btnText = document.getElementById('btnText');
+    const btnSpinner = document.getElementById('btnSpinner');
+    const formError = document.getElementById('formError');
+    const formErrorText = document.getElementById('formErrorText');
+
+    togglePasswordBtn.addEventListener('click', () => {
+      const isPassword = passwordInput.getAttribute('type') === 'password';
+      passwordInput.setAttribute('type', isPassword ? 'text' : 'password');
+      toggleIcon.textContent = isPassword ? 'visibility_off' : 'visibility';
+    });
+
+    loginForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      formError.classList.add('hidden');
+      formError.classList.remove('flex');
+
+      const nameVal = teacherNameInput.value.trim();
+      const passVal = passwordInput.value.trim();
+
+      if (!nameVal || !passVal) {
+        formErrorText.textContent = 'لطفاً نام معلم و رمز عبور را وارد کنید.';
+        formError.classList.remove('hidden');
+        formError.classList.add('flex');
+        return;
+      }
+
+      // Activate loading state
+      submitBtn.disabled = true;
+      btnText.textContent = 'در حال ورود...';
+      btnSpinner.classList.remove('hidden');
+
+      setTimeout(() => {
+        submitBtn.disabled = false;
+        btnText.textContent = 'ورود به پنل مدیریت';
+        btnSpinner.classList.add('hidden');
+      }, 1500);
+    });
+  </script>
+</body></html>

@@ -1,0 +1,8 @@
+node_modules
+dist
+.git
+database/*.db
+database/*.db-wal
+database/*.db-shm
+public/assets/aistudio
+design

@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+
+<html dir="rtl" lang="fa"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>کلاس‌یار | محیط کلاس آنلاین و پنل کنترل دسترسی معلم</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "secondary-container": "#dae2fd",
+            "on-primary-fixed": "#00174b",
+            "background": "#f7f9fb",
+            "on-surface": "#191c1e",
+            "surface-tint": "#0053db",
+            "on-tertiary-fixed": "#002113",
+            "surface-container-lowest": "#ffffff",
+            "primary": "#004ac6",
+            "inverse-on-surface": "#eff1f3",
+            "on-surface-variant": "#434655",
+            "on-error": "#ffffff",
+            "surface-container-low": "#f2f4f6",
+            "tertiary-fixed": "#6ffbbe",
+            "on-primary-fixed-variant": "#003ea8",
+            "outline-variant": "#c3c6d7",
+            "inverse-primary": "#b4c5ff",
+            "on-secondary-container": "#5c647a",
+            "on-secondary-fixed": "#131b2e",
+            "tertiary": "#006242",
+            "error": "#ba1a1a",
+            "error-container": "#ffdad6",
+            "primary-container": "#2563eb",
+            "on-tertiary": "#ffffff",
+            "outline": "#737686",
+            "on-background": "#191c1e",
+            "secondary-fixed-dim": "#bec6e0",
+            "on-tertiary-container": "#bdffdb",
+            "inverse-surface": "#2d3133",
+            "surface-variant": "#e0e3e5",
+            "on-secondary-fixed-variant": "#3f465c",
+            "secondary-fixed": "#dae2fd",
+            "tertiary-container": "#007d55",
+            "on-secondary": "#ffffff",
+            "surface-dim": "#d8dadc",
+            "on-tertiary-fixed-variant": "#005236",
+            "tertiary-fixed-dim": "#4edea3",
+            "surface-container": "#eceef0",
+            "primary-fixed-dim": "#b4c5ff",
+            "on-primary-container": "#eeefff",
+            "secondary": "#565e74",
+            "surface-container-high": "#e6e8ea",
+            "surface-bright": "#f7f9fb",
+            "surface": "#f7f9fb",
+            "on-primary": "#ffffff",
+            "on-error-container": "#93000a",
+            "primary-fixed": "#dbe1ff",
+            "surface-container-highest": "#e0e3e5"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "space-lg": "1.5rem",
+            "margin": "1.5rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "label-lg": ["Vazirmatn"],
+            "title-lg": ["Vazirmatn"],
+            "label-md": ["Vazirmatn"],
+            "headline-sm": ["Vazirmatn"],
+            "headline-md": ["Vazirmatn"],
+            "body-md": ["Vazirmatn"],
+            "label-sm": ["Vazirmatn"],
+            "title-md": ["Vazirmatn"],
+            "headline-lg": ["Vazirmatn"],
+            "body-sm": ["Vazirmatn"],
+            "body-lg": ["Vazirmatn"],
+            "headline-lg-mobile": ["Vazirmatn"]
+          },
+          "fontSize": {
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "title-lg": ["18px", { "lineHeight": "28px", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "headline-sm": ["20px", { "lineHeight": "30px", "fontWeight": "600" }],
+            "headline-md": ["24px", { "lineHeight": "36px", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "fontWeight": "500" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-lg": ["32px", { "lineHeight": "48px", "fontWeight": "700" }],
+            "body-sm": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "400" }],
+            "headline-lg-mobile": ["24px", { "lineHeight": "36px", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Vazirmatn', sans-serif;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #c3c6d7;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-surface antialiased h-screen overflow-hidden flex flex-col">
+<!-- Top Classroom Header -->
+<header class="bg-surface-container-lowest shadow-sm z-30 shrink-0">
+<div class="flex justify-between items-center w-full px-4 md:px-6 h-16 max-w-full">
+<!-- Right: Brand & Session Title -->
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-xl bg-primary flex items-center justify-center text-on-primary shadow-sm">
+<span class="material-symbols-outlined text-[20px]">school</span>
+</div>
+<span class="font-title-lg text-title-lg font-bold text-primary">کلاس‌یار</span>
+</div>
+<div class="hidden sm:block h-5 w-px bg-outline-variant"></div>
+<div class="hidden sm:flex items-center gap-3">
+<h1 class="font-title-md text-title-md text-on-surface">فیزیک کوانتوم و مکانیک موجی — جلسه ۱۲</h1>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-error-container text-on-error-container font-label-md text-label-md">
+<span class="w-2 h-2 rounded-full bg-error animate-pulse"></span>
+            در حال برگزاری
+          </span>
+</div>
+</div>
+<!-- Left: Timer, Network & Teacher Profile -->
+<div class="flex items-center gap-3">
+<div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-low text-on-surface-variant font-label-md text-label-md">
+<span class="material-symbols-outlined text-[18px] text-tertiary">wifi</span>
+<span>اتصال پایدار</span>
+<span class="text-outline-variant">|</span>
+<span class="font-semibold text-on-surface" dir="ltr">۰۰:۴۲:۱۸</span>
+</div>
+<button aria-label="اعلان‌ها" class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors relative" type="button">
+<span class="material-symbols-outlined text-[22px]">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary"></span>
+</button>
+<div class="flex items-center gap-2.5 pr-2">
+<img alt="تصویر پروفایل مدرس" class="w-9 h-9 rounded-full object-cover ring-2 ring-primary-fixed" data-alt="A professional studio portrait of a friendly Iranian male university professor in his late 30s wearing a neat navy blazer and crisp white shirt, soft natural daylight, clean minimalist light gray background, modern corporate educational aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAd2RGRwW3DT1G45-TTjpqpgb_U7xw3Yy4NoMcnYu8OVfT7Y1UtpxW3J8rb5JBgfPYemqfofgcArynl7bIgfYvhlzjJ280RsGhW7mcJYvDIPoSoxLeD5JBLUfuhGLGi8s7NUVThTbYH3gYOz8RjAk7RC5GjM2ndoWKSVL0mrK74ZXr_aMN6OhfClAbD4QFoQUgf-3PXz4xPFWN03Pm3Dkpn18-kAtOM2GjWww1BR5qk"/>
+<div class="hidden lg:flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">دکتر سهراب کیانی</span>
+<span class="font-label-sm text-label-sm text-primary">مدرس میزبان</span>
+</div>
+</div>
+</div>
+</div>
+</header>
+<!-- Main Workspace (Video Stage + Slide-over Teacher Access Control Drawer) -->
+<div class="flex-1 flex overflow-hidden relative">
+<!-- Main Video Stage -->
+<main class="flex-1 flex flex-col p-4 md:p-6 overflow-hidden transition-all duration-300">
+<!-- Bento-style Classroom Stage -->
+<div class="flex-1 grid grid-cols-1 lg:grid-cols-4 gap-4 min-h-0">
+<!-- Primary Speaker / Presentation Stage (3 cols on lg) -->
+<div class="lg:col-span-3 bg-inverse-surface rounded-xl overflow-hidden relative shadow-md flex items-center justify-center border border-outline-variant/20">
+<img alt="صفحه اشتراک‌گذاری مدرس" class="w-full h-full object-cover opacity-95" data-alt="A clean, modern university lecture presentation slide showing quantum wave-particle duality diagrams in crisp navy blue and white tones, displayed in a bright minimalist digital classroom environment with subtle studio lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBwxAJB6gNio1gD6m5Sqwww5E1ZtGuYHneAysJS2KNXJoMW6KH22d-81w1G_jgU0SmgdxxojNURXVA82lleIfIqS2PxuAe8SyjbTv7uAlh72zwZDpSDeItRgrEIMqprwi6JyFyf2IjM9l7ZD7nq8V-LCRFkCOT1rSnn_1DbE14iTUakB57CQmbbsLpoVZaZ9ff0SLbeq1TsidtzdyI9-Qg_pcSG2P1CqWaBJDA9JJda"/>
+<!-- Top-right Presenter Badge -->
+<div class="absolute top-4 right-4 flex items-center gap-2 px-3 py-1.5 rounded-full bg-inverse-surface/80 backdrop-blur-md text-inverse-on-surface font-label-md text-label-md">
+<span class="material-symbols-outlined text-[16px] text-primary-fixed">present_to_all</span>
+<span>در حال اشتراک‌گذاری صفحه: دکتر سهراب کیانی</span>
+</div>
+<!-- Bottom-right Teacher PiP -->
+<div class="absolute bottom-4 right-4 w-36 sm:w-48 aspect-video rounded-xl overflow-hidden shadow-lg ring-2 ring-primary-container bg-inverse-surface">
+<img alt="تصویر مدرس" class="w-full h-full object-cover" data-alt="A clear webcam view of an Iranian male professor speaking enthusiastically from a modern home office with bookshelves and soft warm lighting, wearing a navy blue shirt, crisp corporate minimalist aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB9rNyQkhmFOlZhbUL7kbD4o2pkBKDT_GQb549KN0QSzDEVzUb0RamLZv6Zch_IyoIBbCe1aM6MAiHt30nepWt2AVQR0U1fLCeV_IqTV_KPRlnGhJzrKwHTSe17jDsmVKSC9OzaeVe_300O6-2E5KLO2hmWk4gOulFRaYC8GYnwC1XKe7YhfvLsIuFNUu-aQxxwCnbQaAKOg21wSmJ4PhexetYn1R7VI8CiZoi3YtHH"/>
+<div class="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-inverse-surface/75 backdrop-blur-sm text-inverse-on-surface font-label-sm text-label-sm flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary-fixed-dim"></span>
+<span>شما (میزبان)</span>
+</div>
+</div>
+</div>
+<!-- Secondary Student Tiles Column (1 col on lg) -->
+<div class="hidden lg:flex flex-col gap-3 overflow-y-auto custom-scrollbar pr-1">
+<!-- Student Tile 1 (Active Speaker) -->
+<div class="bg-surface-container-lowest rounded-xl overflow-hidden relative aspect-video shadow-sm ring-2 ring-primary shrink-0">
+<img alt="سارا محمدی" class="w-full h-full object-cover" data-alt="A bright webcam portrait of a young Iranian female university student with a neat dark blue headscarf smiling attentively in a sunlit study room, clean minimalist modern light-mode aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCFekjeOdFHmR7tkNcWEEG6PauiPf3jMOu9fQmCMcUad-fpo0yDRdCtlP0jpWuXHD3L4mAyt1Nf2vL7503Pff4baLA4527czt_hM1cv45WDC47xIyOi6z783UDHN51KGmifbFtmpyPeZOdwHLc9HslbUJTEHKJefUGUjHxlQUR98vcRzcuDe8W9DvP_aLBLnFqFRcTVFVnf_P7gfrSTJb4OJ5dYYqAvPwYtzaXf0SfS"/>
+<div class="absolute bottom-2 right-2 left-2 flex items-center justify-between">
+<span class="px-2 py-0.5 rounded-md bg-inverse-surface/75 backdrop-blur-sm text-inverse-on-surface font-label-sm text-label-sm">سارا محمدی</span>
+<span class="w-6 h-6 rounded-full bg-tertiary flex items-center justify-center text-on-tertiary">
+<span class="material-symbols-outlined text-[14px]">mic</span>
+</span>
+</div>
+</div>
+<!-- Student Tile 2 -->
+<div class="bg-surface-container-lowest rounded-xl overflow-hidden relative aspect-video shadow-sm border border-outline-variant/40 shrink-0">
+<img alt="امیرحسین رضایی" class="w-full h-full object-cover" data-alt="A clean webcam portrait of a young Iranian male engineering student wearing glasses and a light gray sweater in a tidy modern room with soft daylight, minimalist corporate educational style." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBsMyKiYiHE0uYb-4msZrZWu7wSX9IJP01blGvfZFfoy8MyXY0MWxxKAnJCUuvSIe6OzUBd-naP96ZqvARyKg2cNT0frD1jGWQL_oFtcwQ6mOZkc6GjnjaOlyFy6XmlYE11ovcLm-sE-Ut5m-RFmPwyo3AJc5o814AAkzQZp1rhQYt5QWUcKssmMptb2U3UJVA2orbD5wZqbMmnWBQ8SLR9AQXrw1JZWijW9pKXbn3W"/>
+<div class="absolute bottom-2 right-2 left-2 flex items-center justify-between">
+<span class="px-2 py-0.5 rounded-md bg-inverse-surface/75 backdrop-blur-sm text-inverse-on-surface font-label-sm text-label-sm">امیرحسین رضایی</span>
+<span class="w-6 h-6 rounded-full bg-error flex items-center justify-center text-on-error">
+<span class="material-symbols-outlined text-[14px]">mic_off</span>
+</span>
+</div>
+</div>
+<!-- Student Tile 3 (Camera Off Avatar) -->
+<div class="bg-surface-container-low rounded-xl aspect-video shadow-sm border border-outline-variant/40 flex flex-col items-center justify-center gap-2 relative shrink-0">
+<div class="w-12 h-12 rounded-full bg-secondary-container text-on-secondary-fixed flex items-center justify-center font-title-md text-title-md">
+              ن
+            </div>
+<span class="font-label-md text-label-md text-on-surface">نگار اکبری</span>
+<span class="absolute bottom-2 left-2 w-6 h-6 rounded-full bg-error flex items-center justify-center text-on-error">
+<span class="material-symbols-outlined text-[14px]">mic_off</span>
+</span>
+</div>
+</div>
+</div>
+<!-- Floating Bottom Media Control Dock -->
+<div class="mt-4 flex justify-center">
+<div class="bg-inverse-surface text-inverse-on-surface px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 sm:gap-3">
+<!-- Mic -->
+<button class="w-11 h-11 rounded-full bg-surface-dim/20 hover:bg-surface-dim/30 flex items-center justify-center transition-all active:scale-95" id="dock-mic-btn" onclick="toggleTeacherMic()" title="میکروفون" type="button">
+<span class="material-symbols-outlined text-[22px] text-tertiary-fixed-dim" id="dock-mic-icon">mic</span>
+</button>
+<!-- Camera -->
+<button class="w-11 h-11 rounded-full bg-surface-dim/20 hover:bg-surface-dim/30 flex items-center justify-center transition-all active:scale-95" id="dock-cam-btn" onclick="toggleTeacherCam()" title="دوربین" type="button">
+<span class="material-symbols-outlined text-[22px] text-tertiary-fixed-dim" id="dock-cam-icon">videocam</span>
+</button>
+<!-- Screen Share -->
+<button class="w-11 h-11 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center transition-all active:scale-95" title="اشتراک‌گذاری صفحه" type="button">
+<span class="material-symbols-outlined text-[22px]">present_to_all</span>
+</button>
+<div class="h-6 w-px bg-outline/40 mx-1"></div>
+<!-- Students / Access Control Drawer Toggle -->
+<button class="h-11 px-4 rounded-full bg-primary text-on-primary flex items-center gap-2 font-label-lg text-label-lg transition-all active:scale-95 shadow-sm" id="drawer-toggle-btn" onclick="toggleDrawer()" type="button">
+<span class="material-symbols-outlined text-[20px]">group</span>
+<span class="hidden sm:inline">دانش‌آموزان</span>
+<span class="px-2 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm">۱۸</span>
+</button>
+<!-- Chat -->
+<button class="w-11 h-11 rounded-full bg-surface-dim/20 hover:bg-surface-dim/30 flex items-center justify-center transition-all active:scale-95" title="گفتگو" type="button">
+<span class="material-symbols-outlined text-[22px]">chat</span>
+</button>
+<div class="h-6 w-px bg-outline/40 mx-1"></div>
+<!-- End Session -->
+<button class="h-11 px-4 rounded-full bg-error hover:bg-error/90 text-on-error flex items-center gap-2 font-label-lg text-label-lg transition-all active:scale-95" type="button">
+<span class="material-symbols-outlined text-[20px]">call_end</span>
+<span class="hidden sm:inline">پایان کلاس</span>
+</button>
+</div>
+</div>
+</main>
+<!-- Slide-over Drawer: پنل کنترل دسترسی معلم (Anchored to Left in RTL) -->
+<aside class="w-full sm:w-[380px] bg-surface-container-lowest border-r border-outline-variant/60 shadow-xl flex flex-col z-20 transition-all duration-300 shrink-0" id="access-drawer">
+<!-- Drawer Header -->
+<div class="px-5 py-4 border-b border-outline-variant/50 flex items-center justify-between bg-surface-container-lowest">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-lg bg-primary-fixed text-on-primary-fixed flex items-center justify-center">
+<span class="material-symbols-outlined text-[20px]">admin_panel_settings</span>
+</div>
+<div>
+<h2 class="font-title-md text-title-md text-on-surface">پنل کنترل دسترسی معلم</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">مدیریت لحظه‌ای صدا، تصویر و گفتگو</p>
+</div>
+</div>
+<button aria-label="بستن پنل" class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors" onclick="toggleDrawer()" type="button">
+<span class="material-symbols-outlined text-[20px]">close</span>
+</button>
+</div>
+<!-- Drawer Body -->
+<div class="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-5">
+<!-- 1) کنترل‌های سریع دوربین و میکروفون خود معلم -->
+<section class="bg-surface-container-low rounded-xl p-4 border border-outline-variant/40">
+<div class="flex items-center justify-between mb-3">
+<span class="font-label-lg text-label-lg text-on-surface">کنترل سریع تجهیزات شما</span>
+<span class="px-2 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm">میزبان</span>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<!-- Teacher Mic Quick Button -->
+<button class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-tertiary text-on-tertiary font-label-lg text-label-lg shadow-sm transition-all active:scale-95" id="panel-mic-btn" onclick="toggleTeacherMic()" type="button">
+<span class="material-symbols-outlined text-[20px]" id="panel-mic-icon">mic</span>
+<span id="panel-mic-text">میکروفون روشن</span>
+</button>
+<!-- Teacher Camera Quick Button -->
+<button class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-primary text-on-primary font-label-lg text-label-lg shadow-sm transition-all active:scale-95" id="panel-cam-btn" onclick="toggleTeacherCam()" type="button">
+<span class="material-symbols-outlined text-[20px]" id="panel-cam-icon">videocam</span>
+<span id="panel-cam-text">دوربین روشن</span>
+</button>
+</div>
+</section>
+<!-- 2) سوییچ سراسری «اجازه ارسال پیام متنی برای تمام دانش‌آموزان» -->
+<section class="bg-surface-container-lowest rounded-xl p-4 border border-outline-variant/60 shadow-sm">
+<div class="flex items-center justify-between gap-3">
+<div class="flex items-start gap-3">
+<div class="w-9 h-9 rounded-lg bg-secondary-container text-on-secondary-fixed flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[20px]">chat</span>
+</div>
+<div>
+<label class="font-label-lg text-label-lg text-on-surface block cursor-pointer" for="global-chat-switch">
+                  اجازه ارسال پیام متنی برای تمام دانش‌آموزان
+                </label>
+<span class="font-body-sm text-body-sm text-tertiary block mt-0.5" id="global-chat-status">
+                  وضعیت فعلی: فعال برای همه
+                </span>
+</div>
+</div>
+<!-- Accessible Toggle Switch -->
+<button aria-checked="true" class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-primary transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2" id="global-chat-switch" onclick="toggleGlobalChat()" role="switch" type="button">
+<span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-on-primary shadow ring-0 transition duration-200 ease-in-out -translate-x-5" id="global-chat-knob"></span>
+</button>
+</div>
+</section>
+<!-- 3) فهرست فوری دانش‌آموزان حاضر در کلاس -->
+<section class="space-y-3">
+<div class="flex items-center justify-between">
+<h3 class="font-title-md text-title-md text-on-surface">دانش‌آموزان حاضر (۱۸)</h3>
+<button class="font-label-md text-label-md text-error hover:bg-error-container/40 px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1" onclick="muteAllStudents()" type="button">
+<span class="material-symbols-outlined text-[16px]">mic_off</span>
+<span>بستن صدای همه</span>
+</button>
+</div>
+<!-- Search Input -->
+<div class="relative">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute right-3 top-1/2 -translate-y-1/2">search</span>
+<input class="w-full h-10 pr-9 pl-3 rounded-lg bg-surface-container-low border border-outline-variant/60 font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-primary focus:bg-surface-container-lowest transition-all" id="student-search" oninput="filterStudents()" placeholder="جستجوی نام دانش‌آموز..." type="text"/>
+</div>
+<!-- Students List -->
+<div class="space-y-2.5" id="students-list">
+<!-- Student 1: Active Mic -->
+<div class="student-row flex items-center justify-between p-3 rounded-xl bg-surface-container-lowest border border-outline-variant/50 hover:border-primary/40 transition-colors" data-name="سارا محمدی">
+<div class="flex items-center gap-3 min-w-0">
+<div class="relative shrink-0">
+<img alt="سارا محمدی" class="w-9 h-9 rounded-full object-cover" data-alt="A small circular avatar of a young Iranian female student smiling warmly, clean modern light-mode aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBbOQZE6N0NLETr9LrjQA5jewqirNZg46Evk5hwWTmx7V_cxLXqafNi3GKNtBGfuDmqZrrs_BkqnkkwdTaoaxr7D7pUjK39YuDBtUl73z8zWRl4gEu0e5aXLHFfim2LN6SdTFA7sFeo0Kn1npg88D2rpd1oua9l4bWA5IwONimV4hAoM6UuMUFQJ6MWoWb1tTqfPVm1wu7amG81xy135HdGBOcq3gO3x-M88PobopLX"/>
+<span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-tertiary ring-2 ring-surface-container-lowest" title="آنلاین"></span>
+</div>
+<div class="min-w-0">
+<p class="font-label-lg text-label-lg text-on-surface truncate">سارا محمدی</p>
+<span class="font-label-sm text-label-sm text-tertiary flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                    آنلاین
+                  </span>
+</div>
+</div>
+<button class="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-tertiary text-on-tertiary font-label-md text-label-md transition-all active:scale-95" data-mic="on" onclick="toggleStudentMic(this)" type="button">
+<span class="material-symbols-outlined text-[16px]">mic</span>
+<span>اجازه میکروفون</span>
+</button>
+</div>
+<!-- Student 2: Muted -->
+<div class="student-row flex items-center justify-between p-3 rounded-xl bg-surface-container-lowest border border-outline-variant/50 hover:border-primary/40 transition-colors" data-name="امیرحسین رضایی">
+<div class="flex items-center gap-3 min-w-0">
+<div class="relative shrink-0">
+<img alt="امیرحسین رضایی" class="w-9 h-9 rounded-full object-cover" data-alt="A small circular avatar of a young Iranian male student with glasses, clean modern light-mode aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB1-HIbR1rCTMIH3PXKSDnLro17EbSyhMzMMw5H_j5SamgAnwx27C87MSaIFtRIhwgiLLRgRWJhgkAZBLw5-3dvN-us1tANrbJNl00Lpk4eHuAEK5EE-7-1hTnm5qxg03HNTRDvigGdkRTlErtn8aiFM-S_6WfE-719N5DuXwxZV62L1guc-c_3E5TAEljl01uywMvvuyIK_jWPNt91LybWPdxAVyd0sWqZmrQte7gd"/>
+<span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-tertiary ring-2 ring-surface-container-lowest" title="آنلاین"></span>
+</div>
+<div class="min-w-0">
+<p class="font-label-lg text-label-lg text-on-surface truncate">امیرحسین رضایی</p>
+<span class="font-label-sm text-label-sm text-tertiary flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                    آنلاین
+                  </span>
+</div>
+</div>
+<button class="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-low text-on-surface-variant border border-outline-variant font-label-md text-label-md transition-all active:scale-95" data-mic="off" onclick="toggleStudentMic(this)" type="button">
+<span class="material-symbols-outlined text-[16px] text-error">mic_off</span>
+<span>اجازه میکروفون</span>
+</button>
+</div>
+<!-- Student 3: Muted -->
+<div class="student-row flex items-center justify-between p-3 rounded-xl bg-surface-container-lowest border border-outline-variant/50 hover:border-primary/40 transition-colors" data-name="نگار اکبری">
+<div class="flex items-center gap-3 min-w-0">
+<div class="relative shrink-0">
+<div class="w-9 h-9 rounded-full bg-secondary-container text-on-secondary-fixed flex items-center justify-center font-label-lg text-label-lg">ن</div>
+<span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-tertiary ring-2 ring-surface-container-lowest" title="آنلاین"></span>
+</div>
+<div class="min-w-0">
+<p class="font-label-lg text-label-lg text-on-surface truncate">نگار اکبری</p>
+<span class="font-label-sm text-label-sm text-tertiary flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                    آنلاین
+                  </span>
+</div>
+</div>
+<button class="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-low text-on-surface-variant border border-outline-variant font-label-md text-label-md transition-all active:scale-95" data-mic="off" onclick="toggleStudentMic(this)" type="button">
+<span class="material-symbols-outlined text-[16px] text-error">mic_off</span>
+<span>اجازه میکروفون</span>
+</button>
+</div>
+<!-- Student 4: Active Mic -->
+<div class="student-row flex items-center justify-between p-3 rounded-xl bg-surface-container-lowest border border-outline-variant/50 hover:border-primary/40 transition-colors" data-name="کیانوش فرهادی">
+<div class="flex items-center gap-3 min-w-0">
+<div class="relative shrink-0">
+<div class="w-9 h-9 rounded-full bg-primary-fixed text-on-primary-fixed flex items-center justify-center font-label-lg text-label-lg">ک</div>
+<span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-tertiary ring-2 ring-surface-container-lowest" title="آنلاین"></span>
+</div>
+<div class="min-w-0">
+<p class="font-label-lg text-label-lg text-on-surface truncate">کیانوش فرهادی</p>
+<span class="font-label-sm text-label-sm text-tertiary flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                    آنلاین
+                  </span>
+</div>
+</div>
+<button class="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-tertiary text-on-tertiary font-label-md text-label-md transition-all active:scale-95" data-mic="on" onclick="toggleStudentMic(this)" type="button">
+<span class="material-symbols-outlined text-[16px]">mic</span>
+<span>اجازه میکروفون</span>
+</button>
+</div>
+<!-- Student 5: Muted -->
+<div class="student-row flex items-center justify-between p-3 rounded-xl bg-surface-container-lowest border border-outline-variant/50 hover:border-primary/40 transition-colors" data-name="مهسا شریفی">
+<div class="flex items-center gap-3 min-w-0">
+<div class="relative shrink-0">
+<div class="w-9 h-9 rounded-full bg-secondary-container text-on-secondary-fixed flex items-center justify-center font-label-lg text-label-lg">م</div>
+<span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-tertiary ring-2 ring-surface-container-lowest" title="آنلاین"></span>
+</div>
+<div class="min-w-0">
+<p class="font-label-lg text-label-lg text-on-surface truncate">مهسا شریفی</p>
+<span class="font-label-sm text-label-sm text-tertiary flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                    آنلاین
+                  </span>
+</div>
+</div>
+<button class="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-low text-on-surface-variant border border-outline-variant font-label-md text-label-md transition-all active:scale-95" data-mic="off" onclick="toggleStudentMic(this)" type="button">
+<span class="material-symbols-outlined text-[16px] text-error">mic_off</span>
+<span>اجازه میکروفون</span>
+</button>
+</div>
+</div>
+</section>
+</div>
+</aside>
+</div>
+<script>
+    let teacherMicOn = true;
+    let teacherCamOn = true;
+    let globalChatOn = true;
+    let drawerOpen = true;
+
+    function toggleDrawer() {
+      const drawer = document.getElementById('access-drawer');
+      drawerOpen = !drawerOpen;
+      if (drawerOpen) {
+        drawer.classList.remove('hidden');
+      } else {
+        drawer.classList.add('hidden');
+      }
+    }
+
+    function toggleTeacherMic() {
+      teacherMicOn = !teacherMicOn;
+      const panelBtn = document.getElementById('panel-mic-btn');
+      const panelIcon = document.getElementById('panel-mic-icon');
+      const panelText = document.getElementById('panel-mic-text');
+      const dockIcon = document.getElementById('dock-mic-icon');
+
+      if (teacherMicOn) {
+        panelBtn.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-tertiary text-on-tertiary font-label-lg text-label-lg shadow-sm transition-all active:scale-95';
+        panelIcon.textContent = 'mic';
+        panelText.textContent = 'میکروفون روشن';
+        dockIcon.textContent = 'mic';
+        dockIcon.classList.remove('text-error');
+        dockIcon.classList.add('text-tertiary-fixed-dim');
+      } else {
+        panelBtn.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-error text-on-error font-label-lg text-label-lg shadow-sm transition-all active:scale-95';
+        panelIcon.textContent = 'mic_off';
+        panelText.textContent = 'میکروفون خاموش';
+        dockIcon.textContent = 'mic_off';
+        dockIcon.classList.remove('text-tertiary-fixed-dim');
+        dockIcon.classList.add('text-error');
+      }
+    }
+
+    function toggleTeacherCam() {
+      teacherCamOn = !teacherCamOn;
+      const panelBtn = document.getElementById('panel-cam-btn');
+      const panelIcon = document.getElementById('panel-cam-icon');
+      const panelText = document.getElementById('panel-cam-text');
+      const dockIcon = document.getElementById('dock-cam-icon');
+
+      if (teacherCamOn) {
+        panelBtn.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-primary text-on-primary font-label-lg text-label-lg shadow-sm transition-all active:scale-95';
+        panelIcon.textContent = 'videocam';
+        panelText.textContent = 'دوربین روشن';
+        dockIcon.textContent = 'videocam';
+        dockIcon.classList.remove('text-error');
+        dockIcon.classList.add('text-tertiary-fixed-dim');
+      } else {
+        panelBtn.className = 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-error text-on-error font-label-lg text-label-lg shadow-sm transition-all active:scale-95';
+        panelIcon.textContent = 'videocam_off';
+        panelText.textContent = 'دوربین خاموش';
+        dockIcon.textContent = 'videocam_off';
+        dockIcon.classList.remove('text-tertiary-fixed-dim');
+        dockIcon.classList.add('text-error');
+      }
+    }
+
+    function toggleGlobalChat() {
+      globalChatOn = !globalChatOn;
+      const switchBtn = document.getElementById('global-chat-switch');
+      const knob = document.getElementById('global-chat-knob');
+      const statusText = document.getElementById('global-chat-status');
+
+      switchBtn.setAttribute('aria-checked', globalChatOn ? 'true' : 'false');
+      if (globalChatOn) {
+        switchBtn.classList.remove('bg-outline');
+        switchBtn.classList.add('bg-primary');
+        knob.classList.add('-translate-x-5');
+        knob.classList.remove('translate-x-0');
+        statusText.textContent = 'وضعیت فعلی: فعال برای همه';
+        statusText.classList.remove('text-error');
+        statusText.classList.add('text-tertiary');
+      } else {
+        switchBtn.classList.remove('bg-primary');
+        switchBtn.classList.add('bg-outline');
+        knob.classList.remove('-translate-x-5');
+        knob.classList.add('translate-x-0');
+        statusText.textContent = 'وضعیت فعلی: غیرفعال (فقط خواندنی)';
+        statusText.classList.remove('text-tertiary');
+        statusText.classList.add('text-error');
+      }
+    }
+
+    function toggleStudentMic(btn) {
+      const isOn = btn.getAttribute('data-mic') === 'on';
+      const icon = btn.querySelector('.material-symbols-outlined');
+      if (isOn) {
+        btn.setAttribute('data-mic', 'off');
+        btn.className = 'shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-low text-on-surface-variant border border-outline-variant font-label-md text-label-md transition-all active:scale-95';
+        icon.textContent = 'mic_off';
+        icon.classList.add('text-error');
+      } else {
+        btn.setAttribute('data-mic', 'on');
+        btn.className = 'shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-tertiary text-on-tertiary font-label-md text-label-md transition-all active:scale-95';
+        icon.textContent = 'mic';
+        icon.classList.remove('text-error');
+      }
+    }
+
+    function muteAllStudents() {
+      const buttons = document.querySelectorAll('.student-row button[data-mic="on"]');
+      buttons.forEach(btn => toggleStudentMic(btn));
+    }
+
+    function filterStudents() {
+      const query = document.getElementById('student-search').value.trim();
+      const rows = document.querySelectorAll('.student-row');
+      rows.forEach(row => {
+        const name = row.getAttribute('data-name');
+        row.style.display = name.includes(query) ? 'flex' : 'none';
+      });
+    }
+  </script>
+</body></html>

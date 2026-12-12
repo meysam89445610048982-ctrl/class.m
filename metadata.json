@@ -1,0 +1,6 @@
+{
+  "name": "کلاس‌یار | سامانه آموزش آنلاین",
+  "description": "پلتفرم آموزش آنلاین و کلاس‌های تعاملی با پنل مدیریت مدرس، ورود دانش‌آموز با کد ۶ رقمی و محیط کلاس زنده",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
