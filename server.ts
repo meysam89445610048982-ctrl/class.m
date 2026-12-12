@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -199,6 +200,177 @@ async function broadcastRoomState(io: SocketIOServer, room: LiveRoomState) {
   });
 }
 
+interface IceServerConfig {
+  urls: string | string[];
+  username?: string;
+  credential?: string;
+}
+
+const DEFAULT_STUN_LIST =
+  'stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302,stun:stun2.l.google.com:19302,stun:stun.cloudflare.com:3478,stun:stun.relay.metered.ca:80';
+
+function getDefaultStunServers(): IceServerConfig[] {
+  const stunRaw = process.env.STUN_URLS?.trim() || DEFAULT_STUN_LIST;
+  const stunUrls = stunRaw
+    .split(',')
+    .map((u) => u.trim())
+    .filter(Boolean);
+  return [{ urls: stunUrls.length > 0 ? stunUrls : ['stun:stun.l.google.com:19302'] }];
+}
+
+function isTurnConfigured(): boolean {
+  return Boolean(
+    process.env.TURN_URLS?.trim() ||
+      process.env.TURN_URL?.trim() ||
+      (process.env.METERED_DOMAIN?.trim() && process.env.METERED_API_KEY?.trim()) ||
+      (process.env.CLOUDFLARE_TURN_TOKEN_ID?.trim() &&
+        process.env.CLOUDFLARE_TURN_API_TOKEN?.trim()) ||
+      process.env.ICE_SERVERS_JSON?.trim()
+  );
+}
+
+let cachedDynamicIce: { expiresAt: number; servers: IceServerConfig[] } | null = null;
+
+async function resolveDynamicTurnServers(): Promise<IceServerConfig[]> {
+  if (cachedDynamicIce && Date.now() < cachedDynamicIce.expiresAt) {
+    return cachedDynamicIce.servers;
+  }
+
+  // Option C: Metered.ca dynamic TURN REST API
+  const meteredDomain = process.env.METERED_DOMAIN?.trim();
+  const meteredApiKey = process.env.METERED_API_KEY?.trim();
+  if (meteredDomain && meteredApiKey) {
+    try {
+      const normalizedHost = meteredDomain
+        .replace(/^https?:\/\//i, '')
+        .replace(/\/.*$/, '');
+      const url = `https://${normalizedHost}/api/v1/turn/credentials?apiKey=${encodeURIComponent(meteredApiKey)}`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      if (res.ok) {
+        const data = (await res.json()) as unknown;
+        if (Array.isArray(data) && data.length > 0) {
+          const valid = data.filter(
+            (item): item is IceServerConfig =>
+              Boolean(item && typeof item === 'object' && 'urls' in item)
+          );
+          if (valid.length > 0) {
+            cachedDynamicIce = { expiresAt: Date.now() + 5 * 60 * 1000, servers: valid };
+            return valid;
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Metered TURN fetch failed:', err);
+    }
+  }
+
+  // Option D: Cloudflare Calls TURN API
+  const cfTokenId = process.env.CLOUDFLARE_TURN_TOKEN_ID?.trim();
+  const cfApiToken = process.env.CLOUDFLARE_TURN_API_TOKEN?.trim();
+  if (cfTokenId && cfApiToken) {
+    try {
+      const res = await fetch(
+        `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(cfTokenId)}/credentials/generate-ice-servers`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${cfApiToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ ttl: 3600 }),
+          signal: AbortSignal.timeout(5000),
+        }
+      );
+      if (res.ok) {
+        const data = (await res.json()) as { iceServers?: IceServerConfig | IceServerConfig[] };
+        const list = Array.isArray(data.iceServers)
+          ? data.iceServers
+          : data.iceServers
+            ? [data.iceServers]
+            : [];
+        if (list.length > 0) {
+          cachedDynamicIce = { expiresAt: Date.now() + 5 * 60 * 1000, servers: list };
+          return list;
+        }
+      }
+    } catch (err) {
+      console.error('Cloudflare TURN fetch failed:', err);
+    }
+  }
+
+  return [];
+}
+
+async function resolveIceServers(): Promise<{
+  iceServers: IceServerConfig[];
+  turnConfigured: boolean;
+}> {
+  const iceServers: IceServerConfig[] = [...getDefaultStunServers()];
+  let hasTurn = false;
+
+  // Option A & B: Static TURN or Coturn time-limited HMAC shared secret
+  const rawTurnUrls = process.env.TURN_URLS?.trim() || process.env.TURN_URL?.trim();
+  if (rawTurnUrls) {
+    const turnUrls = rawTurnUrls
+      .split(',')
+      .map((u) => u.trim())
+      .filter(Boolean);
+    if (turnUrls.length > 0) {
+      const sharedSecret = process.env.TURN_SHARED_SECRET?.trim();
+      if (sharedSecret) {
+        const unixExpiry = Math.floor(Date.now() / 1000) + 12 * 3600;
+        const username = `${unixExpiry}:kelasyar`;
+        const credential = crypto
+          .createHmac('sha1', sharedSecret)
+          .update(username)
+          .digest('base64');
+        iceServers.push({ urls: turnUrls, username, credential });
+        hasTurn = true;
+      } else {
+        iceServers.push({
+          urls: turnUrls,
+          ...(process.env.TURN_USERNAME?.trim()
+            ? { username: process.env.TURN_USERNAME.trim() }
+            : {}),
+          ...(process.env.TURN_CREDENTIAL?.trim()
+            ? { credential: process.env.TURN_CREDENTIAL.trim() }
+            : {}),
+        });
+        hasTurn = true;
+      }
+    }
+  }
+
+  // Option C & D: Dynamic TURN provider APIs
+  const dynamicServers = await resolveDynamicTurnServers();
+  if (dynamicServers.length > 0) {
+    iceServers.push(...dynamicServers);
+    hasTurn = true;
+  }
+
+  // Option E: Custom JSON array of RTCIceServer objects
+  const customJson = process.env.ICE_SERVERS_JSON?.trim();
+  if (customJson) {
+    try {
+      const parsed = JSON.parse(customJson) as unknown;
+      if (Array.isArray(parsed)) {
+        const valid = parsed.filter(
+          (item): item is IceServerConfig =>
+            Boolean(item && typeof item === 'object' && 'urls' in item)
+        );
+        if (valid.length > 0) {
+          iceServers.push(...valid);
+          hasTurn = true;
+        }
+      }
+    } catch {
+      console.error('Invalid ICE_SERVERS_JSON environment variable');
+    }
+  }
+
+  return { iceServers, turnConfigured: hasTurn };
+}
+
 function buildApiRouter(getIo: () => SocketIOServer | null): Router {
   const router = Router();
 
@@ -236,6 +408,7 @@ function buildApiRouter(getIo: () => SocketIOServer | null): Router {
     res.json({
       status: 'ok',
       database: getDatabaseEngine(),
+      turnConfigured: isTurnConfigured(),
       timestamp: new Date().toISOString(),
     });
   });
@@ -758,36 +931,17 @@ function buildApiRouter(getIo: () => SocketIOServer | null): Router {
     }
   });
 
-  router.get('/webrtc/ice-config', requireAuth, (_req, res) => {
-    const stunRaw =
-      process.env.STUN_URLS || 'stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302';
-    const stunUrls = stunRaw
-      .split(',')
-      .map((u) => u.trim())
-      .filter(Boolean);
-
-    const iceServers: Array<{
-      urls: string | string[];
-      username?: string;
-      credential?: string;
-    }> = [{ urls: stunUrls }];
-
-    if (process.env.TURN_URL?.trim()) {
-      iceServers.push({
-        urls: process.env.TURN_URL.trim(),
-        ...(process.env.TURN_USERNAME?.trim()
-          ? { username: process.env.TURN_USERNAME.trim() }
-          : {}),
-        ...(process.env.TURN_CREDENTIAL?.trim()
-          ? { credential: process.env.TURN_CREDENTIAL.trim() }
-          : {}),
+  router.get('/webrtc/ice-config', requireAuth, async (_req, res) => {
+    try {
+      const result = await resolveIceServers();
+      res.json(result);
+    } catch (err) {
+      console.error('ICE config resolution error:', err);
+      res.json({
+        iceServers: getDefaultStunServers(),
+        turnConfigured: false,
       });
     }
-
-    res.json({
-      iceServers,
-      turnConfigured: Boolean(process.env.TURN_URL?.trim()),
-    });
   });
 
   router.use((_req, res) => {
@@ -896,6 +1050,20 @@ function attachSocketServer(httpServer: http.Server, allowedOrigins: string[]) {
     };
 
     const roomChannel = `class:${room.classId}`;
+
+    // Evict any stale/duplicate socket for the same userId in this room (e.g. mobile reconnect)
+    for (const [existingSid, existingParticipant] of Array.from(room.participants.entries())) {
+      if (existingParticipant.userId === participant.userId && existingSid !== socket.id) {
+        room.participants.delete(existingSid);
+        io.to(roomChannel).emit('room:peer-left', { socketId: existingSid });
+        const staleSocket = io.sockets.sockets.get(existingSid);
+        if (staleSocket) {
+          staleSocket.leave(roomChannel);
+          staleSocket.disconnect(true);
+        }
+      }
+    }
+
     await socket.join(roomChannel);
     room.participants.set(socket.id, participant);
 
@@ -1063,7 +1231,15 @@ function attachSocketServer(httpServer: http.Server, allowedOrigins: string[]) {
     });
 
     socket.on('webrtc:offer', (payload: { toSocketId?: string; sdp?: unknown }) => {
-      if (!payload?.toSocketId || !room.participants.has(payload.toSocketId)) return;
+      if (
+        !payload?.toSocketId ||
+        payload.toSocketId === socket.id ||
+        !payload.sdp ||
+        typeof payload.sdp !== 'object' ||
+        !room.participants.has(payload.toSocketId)
+      ) {
+        return;
+      }
       io.to(payload.toSocketId).emit('webrtc:offer', {
         fromSocketId: socket.id,
         sdp: payload.sdp,
@@ -1071,7 +1247,15 @@ function attachSocketServer(httpServer: http.Server, allowedOrigins: string[]) {
     });
 
     socket.on('webrtc:answer', (payload: { toSocketId?: string; sdp?: unknown }) => {
-      if (!payload?.toSocketId || !room.participants.has(payload.toSocketId)) return;
+      if (
+        !payload?.toSocketId ||
+        payload.toSocketId === socket.id ||
+        !payload.sdp ||
+        typeof payload.sdp !== 'object' ||
+        !room.participants.has(payload.toSocketId)
+      ) {
+        return;
+      }
       io.to(payload.toSocketId).emit('webrtc:answer', {
         fromSocketId: socket.id,
         sdp: payload.sdp,
@@ -1079,7 +1263,15 @@ function attachSocketServer(httpServer: http.Server, allowedOrigins: string[]) {
     });
 
     socket.on('webrtc:ice-candidate', (payload: { toSocketId?: string; candidate?: unknown }) => {
-      if (!payload?.toSocketId || !room.participants.has(payload.toSocketId)) return;
+      if (
+        !payload?.toSocketId ||
+        payload.toSocketId === socket.id ||
+        !payload.candidate ||
+        typeof payload.candidate !== 'object' ||
+        !room.participants.has(payload.toSocketId)
+      ) {
+        return;
+      }
       io.to(payload.toSocketId).emit('webrtc:ice-candidate', {
         fromSocketId: socket.id,
         candidate: payload.candidate,
