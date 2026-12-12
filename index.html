@@ -34,5 +34,31 @@
     </noscript>
     <div id="root"></div>
     <script type="module" src="/src/App.tsx"></script>
+    <script>
+      (function () {
+        if (
+          window.location.hostname.endsWith('.github.io') &&
+          document.querySelector('script[src="/src/App.tsx"]')
+        ) {
+          var targetUrl =
+            'https://class-m-production.up.railway.app/' +
+            (window.location.search || '') +
+            (window.location.hash || '');
+          var root = document.getElementById('root');
+          if (root) {
+            var box = document.createElement('div');
+            box.setAttribute(
+              'style',
+              'min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem;text-align:center;font-family:Vazirmatn,sans-serif;direction:rtl;'
+            );
+            var msg = document.createElement('p');
+            msg.textContent = 'در حال انتقال به سامانه کلاس‌یار...';
+            box.appendChild(msg);
+            root.appendChild(box);
+          }
+          window.location.replace(targetUrl);
+        }
+      })();
+    </script>
   </body>
 </html>

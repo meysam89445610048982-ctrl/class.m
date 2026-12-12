@@ -7,7 +7,7 @@ import {defineConfig} from 'vite';
 export default defineConfig(() => {
   const isGhPages = process.env.GITHUB_PAGES === 'true';
   return {
-    base: isGhPages ? process.env.VITE_GH_PAGES_BASE || '/meysam.class/' : '/',
+    base: isGhPages ? process.env.VITE_GH_PAGES_BASE || '/class.m/' : '/',
     plugins: [
       react(),
       tailwindcss(),

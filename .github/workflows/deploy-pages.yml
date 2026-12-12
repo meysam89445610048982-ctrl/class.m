@@ -35,8 +35,8 @@ jobs:
 
       - name: Build static frontend for GitHub Pages
         env:
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
-          VITE_SOCKET_URL: ${{ vars.VITE_SOCKET_URL }}
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://class-m-production.up.railway.app' }}
+          VITE_SOCKET_URL: ${{ vars.VITE_SOCKET_URL || 'https://class-m-production.up.railway.app' }}
         run: |
           REPO_NAME="${GITHUB_REPOSITORY#*/}"
           OWNER_NAME="${GITHUB_REPOSITORY%%/*}"
