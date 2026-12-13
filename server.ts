@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import cors from 'cors';
 import express, { Router } from 'express';
+import { AccessToken } from 'livekit-server-sdk';
 import { Server as SocketIOServer, type Socket } from 'socket.io';
 import {
   addStudentToClass,
@@ -225,8 +226,29 @@ function isTurnConfigured(): boolean {
       (process.env.METERED_DOMAIN?.trim() && process.env.METERED_API_KEY?.trim()) ||
       (process.env.CLOUDFLARE_TURN_TOKEN_ID?.trim() &&
         process.env.CLOUDFLARE_TURN_API_TOKEN?.trim()) ||
+      (process.env.TWILIO_ACCOUNT_SID?.trim() && process.env.TWILIO_AUTH_TOKEN?.trim()) ||
       process.env.ICE_SERVERS_JSON?.trim()
   );
+}
+
+function getLiveKitConfig(): { url: string; apiKey: string; apiSecret: string } | null {
+  const rawUrl = process.env.LIVEKIT_URL?.trim() || '';
+  const apiKey = process.env.LIVEKIT_API_KEY?.trim() || '';
+  const apiSecret = process.env.LIVEKIT_API_SECRET?.trim() || '';
+  if (!rawUrl || !apiKey || !apiSecret) return null;
+  let normalizedUrl = rawUrl;
+  if (/^https:\/\//i.test(normalizedUrl)) {
+    normalizedUrl = normalizedUrl.replace(/^https:\/\//i, 'wss://');
+  } else if (/^http:\/\//i.test(normalizedUrl)) {
+    normalizedUrl = normalizedUrl.replace(/^http:\/\//i, 'ws://');
+  } else if (!/^wss?:\/\//i.test(normalizedUrl)) {
+    normalizedUrl = `wss://${normalizedUrl}`;
+  }
+  return { url: normalizedUrl, apiKey, apiSecret };
+}
+
+function isLiveKitConfigured(): boolean {
+  return Boolean(getLiveKitConfig());
 }
 
 let cachedDynamicIce: { expiresAt: number; servers: IceServerConfig[] } | null = null;
@@ -258,6 +280,8 @@ async function resolveDynamicTurnServers(): Promise<IceServerConfig[]> {
             return valid;
           }
         }
+      } else {
+        console.error(`Metered TURN HTTP ${res.status}`);
       }
     } catch (err) {
       console.error('Metered TURN fetch failed:', err);
@@ -292,9 +316,53 @@ async function resolveDynamicTurnServers(): Promise<IceServerConfig[]> {
           cachedDynamicIce = { expiresAt: Date.now() + 5 * 60 * 1000, servers: list };
           return list;
         }
+      } else {
+        console.error(`Cloudflare TURN HTTP ${res.status}`);
       }
     } catch (err) {
       console.error('Cloudflare TURN fetch failed:', err);
+    }
+  }
+
+  // Option E: Twilio Network Traversal Service (NTS)
+  const twilioSid = process.env.TWILIO_ACCOUNT_SID?.trim();
+  const twilioAuth = process.env.TWILIO_AUTH_TOKEN?.trim();
+  if (twilioSid && twilioAuth) {
+    try {
+      const basicAuth = Buffer.from(`${twilioSid}:${twilioAuth}`).toString('base64');
+      const res = await fetch(
+        `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(twilioSid)}/Tokens.json`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Basic ${basicAuth}`,
+          },
+          signal: AbortSignal.timeout(5000),
+        }
+      );
+      if (res.ok) {
+        const data = (await res.json()) as { ice_servers?: Array<Record<string, unknown>> };
+        if (Array.isArray(data.ice_servers) && data.ice_servers.length > 0) {
+          const mapped: IceServerConfig[] = [];
+          for (const item of data.ice_servers) {
+            const urls = (item.urls || item.url) as string | string[] | undefined;
+            if (!urls) continue;
+            mapped.push({
+              urls,
+              ...(typeof item.username === 'string' ? { username: item.username } : {}),
+              ...(typeof item.credential === 'string' ? { credential: item.credential } : {}),
+            });
+          }
+          if (mapped.length > 0) {
+            cachedDynamicIce = { expiresAt: Date.now() + 5 * 60 * 1000, servers: mapped };
+            return mapped;
+          }
+        }
+      } else {
+        console.error(`Twilio TURN HTTP ${res.status}`);
+      }
+    } catch (err) {
+      console.error('Twilio TURN fetch failed:', err);
     }
   }
 
@@ -304,6 +372,7 @@ async function resolveDynamicTurnServers(): Promise<IceServerConfig[]> {
 async function resolveIceServers(): Promise<{
   iceServers: IceServerConfig[];
   turnConfigured: boolean;
+  iceTransportPolicy: 'all' | 'relay';
 }> {
   const iceServers: IceServerConfig[] = [...getDefaultStunServers()];
   let hasTurn = false;
@@ -368,7 +437,12 @@ async function resolveIceServers(): Promise<{
     }
   }
 
-  return { iceServers, turnConfigured: hasTurn };
+  const forceRelay = hasTurn && process.env.TURN_FORCE_RELAY === 'true';
+  return {
+    iceServers,
+    turnConfigured: hasTurn,
+    iceTransportPolicy: forceRelay ? 'relay' : 'all',
+  };
 }
 
 function buildApiRouter(getIo: () => SocketIOServer | null): Router {
@@ -405,10 +479,13 @@ function buildApiRouter(getIo: () => SocketIOServer | null): Router {
   });
 
   router.get('/health', (_req, res) => {
+    const livekitConfigured = isLiveKitConfigured();
     res.json({
       status: 'ok',
       database: getDatabaseEngine(),
       turnConfigured: isTurnConfigured(),
+      livekitConfigured,
+      mediaMode: livekitConfigured ? 'livekit-sfu' : 'mesh-webrtc',
       timestamp: new Date().toISOString(),
     });
   });
@@ -932,15 +1009,92 @@ function buildApiRouter(getIo: () => SocketIOServer | null): Router {
   });
 
   router.get('/webrtc/ice-config', requireAuth, async (_req, res) => {
+    const livekitConfigured = isLiveKitConfigured();
     try {
       const result = await resolveIceServers();
-      res.json(result);
+      res.json({
+        ...result,
+        livekitConfigured,
+        mediaMode: livekitConfigured ? 'livekit-sfu' : 'mesh-webrtc',
+      });
     } catch (err) {
       console.error('ICE config resolution error:', err);
       res.json({
         iceServers: getDefaultStunServers(),
         turnConfigured: false,
+        iceTransportPolicy: 'all',
+        livekitConfigured,
+        mediaMode: livekitConfigured ? 'livekit-sfu' : 'mesh-webrtc',
       });
+    }
+  });
+
+  router.post('/webrtc/livekit-token', requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const lk = getLiveKitConfig();
+      if (!lk) {
+        res.status(503).json({ error: 'سرور رسانه LiveKit روی سرور تنظیم نشده است.' });
+        return;
+      }
+      const session = req.session;
+      if (!session) {
+        res.status(401).json({ error: 'دسترسی غیرمجاز' });
+        return;
+      }
+      const classId = typeof req.body?.classId === 'string' ? req.body.classId.trim() : '';
+      if (!classId) {
+        res.status(400).json({ error: 'شناسه کلاس مشخص نیست.' });
+        return;
+      }
+
+      const cls = await findClassById(classId);
+      if (!cls || cls.status === 'ended') {
+        res.status(404).json({ error: 'کلاس فعال یافت نشد.' });
+        return;
+      }
+
+      let identity = '';
+      let participantName = '';
+      if (session.role === 'teacher') {
+        if (cls.teacher_id !== session.teacherId) {
+          res.status(403).json({ error: 'شما مجاز به ورود به این کلاس نیستید.' });
+          return;
+        }
+        identity = `teacher:${session.teacherId}`;
+        participantName = session.teacherName;
+      } else {
+        if (session.classId !== cls.id) {
+          res.status(403).json({ error: 'دسترسی شما فقط برای کلاس خودتان مجاز است.' });
+          return;
+        }
+        identity = `student:${session.studentId}`;
+        participantName = session.studentName;
+      }
+
+      const roomName = `kelasyar-${cls.id}`;
+      const at = new AccessToken(lk.apiKey, lk.apiSecret, {
+        identity,
+        name: participantName,
+        ttl: '4h',
+      });
+      at.addGrant({
+        roomJoin: true,
+        room: roomName,
+        canPublish: true,
+        canSubscribe: true,
+        canPublishData: false,
+      });
+      const jwtToken = await at.toJwt();
+      res.json({
+        url: lk.url,
+        token: jwtToken,
+        roomName,
+        identity,
+        iceTransportPolicy: process.env.TURN_FORCE_RELAY === 'true' ? 'relay' : 'all',
+      });
+    } catch (err) {
+      console.error('LiveKit token generation error:', err);
+      res.status(500).json({ error: 'خطا در صدور مجوز اتصال صوت و تصویر.' });
     }
   });
 
@@ -965,6 +1119,8 @@ function attachSocketServer(httpServer: http.Server, allowedOrigins: string[]) {
       callback(null, isOriginAllowed(origin, allowedOrigins, reqHost));
     },
     transports: ['websocket', 'polling'],
+    pingInterval: 15000,
+    pingTimeout: 25000,
   });
 
   io.use(async (socket, next) => {
@@ -1232,6 +1388,7 @@ function attachSocketServer(httpServer: http.Server, allowedOrigins: string[]) {
 
     socket.on('webrtc:offer', (payload: { toSocketId?: string; sdp?: unknown }) => {
       if (
+        !room.participants.has(socket.id) ||
         !payload?.toSocketId ||
         payload.toSocketId === socket.id ||
         !payload.sdp ||
@@ -1248,6 +1405,7 @@ function attachSocketServer(httpServer: http.Server, allowedOrigins: string[]) {
 
     socket.on('webrtc:answer', (payload: { toSocketId?: string; sdp?: unknown }) => {
       if (
+        !room.participants.has(socket.id) ||
         !payload?.toSocketId ||
         payload.toSocketId === socket.id ||
         !payload.sdp ||
@@ -1264,6 +1422,7 @@ function attachSocketServer(httpServer: http.Server, allowedOrigins: string[]) {
 
     socket.on('webrtc:ice-candidate', (payload: { toSocketId?: string; candidate?: unknown }) => {
       if (
+        !room.participants.has(socket.id) ||
         !payload?.toSocketId ||
         payload.toSocketId === socket.id ||
         !payload.candidate ||
@@ -1275,6 +1434,20 @@ function attachSocketServer(httpServer: http.Server, allowedOrigins: string[]) {
       io.to(payload.toSocketId).emit('webrtc:ice-candidate', {
         fromSocketId: socket.id,
         candidate: payload.candidate,
+      });
+    });
+
+    socket.on('webrtc:reconnect-request', (payload: { toSocketId?: string }) => {
+      if (
+        !room.participants.has(socket.id) ||
+        !payload?.toSocketId ||
+        payload.toSocketId === socket.id ||
+        !room.participants.has(payload.toSocketId)
+      ) {
+        return;
+      }
+      io.to(payload.toSocketId).emit('webrtc:reconnect-request', {
+        fromSocketId: socket.id,
       });
     });
 

@@ -1,5 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import {
+  AudioPresets,
+  Room,
+  RoomEvent,
+  Track,
+  VideoPresets,
+  type RemoteParticipant,
+  type TrackPublishOptions,
+} from 'livekit-client';
 import { io, type Socket } from 'socket.io-client';
 import './index.css';
 
@@ -337,12 +346,17 @@ interface RemotePeerMedia {
 interface PeerRuntimeState {
   isInitiator: boolean;
   suppressNegotiation: boolean;
+  isSyncingTracks: boolean;
   makingOffer: boolean;
+  isHandlingRemoteOffer: boolean;
   ignoreOffer: boolean;
   isSettingRemoteAnswerPending: boolean;
   needsNegotiation: boolean;
-  iceRestarted: boolean;
+  hasConnectedOnce: boolean;
+  iceRestartCount: number;
   disconnectTimer: number | null;
+  watchdogTimer: number | null;
+  reconnectTimer: number | null;
   pendingCandidates: RTCIceCandidateInit[];
 }
 
@@ -404,6 +418,7 @@ function useClassroomRealtime({
   const remoteTracksRef = useRef<
     Map<string, Map<string, { track: MediaStreamTrack; streamId: string }>>
   >(new Map());
+  const boundRemoteTracksRef = useRef<WeakSet<MediaStreamTrack>>(new WeakSet());
   const remoteAudioStreamCacheRef = useRef<Map<string, MediaStream>>(new Map());
   const remoteVideoStreamCacheRef = useRef<Map<string, MediaStream>>(new Map());
   const iceServersRef = useRef<RTCIceServer[]>([
@@ -417,8 +432,13 @@ function useClassroomRealtime({
       ],
     },
   ]);
+  const iceTransportPolicyRef = useRef<RTCIceTransportPolicy>('all');
   const turnConfiguredRef = useRef<boolean>(false);
+  const livekitModeRef = useRef<boolean>(false);
+  const livekitRoomRef = useRef<Room | null>(null);
+  const livekitSyncChainRef = useRef<Promise<void>>(Promise.resolve());
   const warnedTurnOnceRef = useRef<boolean>(false);
+  const participantsRef = useRef<LiveParticipant[]>([]);
   const localStreamRef = useRef<MediaStream | null>(null);
   const localScreenRef = useRef<MediaStream | null>(null);
   const micOnRef = useRef<boolean>(false);
@@ -453,7 +473,31 @@ function useClassroomRealtime({
   }, [screenSharing]);
 
   const rebuildRemotePeerMedia = useCallback((remoteSocketId: string) => {
-    const trackMap = remoteTracksRef.current.get(remoteSocketId);
+    const pc = peersRef.current.get(remoteSocketId);
+    let trackMap = remoteTracksRef.current.get(remoteSocketId);
+
+    // Reconcile against live RTCRtpTransceiver receivers as the authoritative source of truth
+    // so SDP renegotiation / msid updates NEVER drop still-live remote audio or video tracks.
+    if (pc && pc.connectionState !== 'closed' && pc.signalingState !== 'closed') {
+      const transceivers = typeof pc.getTransceivers === 'function' ? pc.getTransceivers() : [];
+      for (const tr of transceivers) {
+        if (tr.direction === 'stopped' || tr.currentDirection === 'stopped') continue;
+        const receiverTrack = tr.receiver?.track;
+        if (!receiverTrack || receiverTrack.readyState === 'ended') continue;
+        if (!trackMap) {
+          trackMap = new Map();
+          remoteTracksRef.current.set(remoteSocketId, trackMap);
+        }
+        const existing = trackMap.get(receiverTrack.id);
+        if (!existing || existing.track !== receiverTrack) {
+          trackMap.set(receiverTrack.id, {
+            track: receiverTrack,
+            streamId: existing?.streamId || '__default__',
+          });
+        }
+      }
+    }
+
     if (!trackMap) {
       remoteAudioStreamCacheRef.current.delete(remoteSocketId);
       setRemoteMedia((prev) => {
@@ -527,8 +571,10 @@ function useClassroomRealtime({
 
   const cleanupPeer = useCallback((remoteSocketId: string) => {
     const state = peerStateRef.current.get(remoteSocketId);
-    if (state?.disconnectTimer !== null && state?.disconnectTimer !== undefined) {
-      window.clearTimeout(state.disconnectTimer);
+    if (state) {
+      if (state.disconnectTimer !== null) window.clearTimeout(state.disconnectTimer);
+      if (state.watchdogTimer !== null) window.clearTimeout(state.watchdogTimer);
+      if (state.reconnectTimer !== null) window.clearTimeout(state.reconnectTimer);
     }
     const pc = peersRef.current.get(remoteSocketId);
     if (pc) {
@@ -559,30 +605,152 @@ function useClassroomRealtime({
     });
   }, []);
 
-  const syncTracksToPeers = useCallback((stream: MediaStream | null, screen: MediaStream | null) => {
-    const camTrack =
-      stream?.getVideoTracks().find((t) => t.readyState === 'live') || null;
-    const screenTrack =
-      screen?.getVideoTracks().find((t) => t.readyState === 'live') || null;
-    const audioTrack =
-      stream?.getAudioTracks().find((t) => t.readyState === 'live' && t.enabled) || null;
+  const syncTracksToLiveKit = useCallback(
+    (lkRoom: Room, stream: MediaStream | null, screen: MediaStream | null) => {
+      const camTrack = stream?.getVideoTracks().find((t) => t.readyState === 'live') || null;
+      const screenTrack = screen?.getVideoTracks().find((t) => t.readyState === 'live') || null;
+      const audioTrack =
+        stream?.getAudioTracks().find((t) => t.readyState === 'live' && t.enabled) || null;
 
-    const ensureSenderDirection = (
-      pc: RTCPeerConnection,
-      sender: RTCRtpSender,
-      remoteSocketId: string,
-      preferredDirection: RTCRtpTransceiverDirection = 'sendrecv'
-    ) => {
-      const transceiver = pc.getTransceivers().find((tr) => tr.sender === sender);
-      if (
-        transceiver &&
-        transceiver.direction !== 'sendrecv' &&
-        transceiver.direction !== 'sendonly'
-      ) {
-        transceiver.direction = preferredDirection;
-        const runOffer = peerNegotiateRef.current.get(remoteSocketId);
-        if (runOffer) void runOffer(false);
+      livekitSyncChainRef.current = livekitSyncChainRef.current
+        .then(async () => {
+          if (livekitRoomRef.current !== lkRoom || lkRoom.state !== 'connected') return;
+          const lp = lkRoom.localParticipant;
+
+          const syncOne = async (
+            source: Track.Source,
+            track: MediaStreamTrack | null,
+            publishOpts: TrackPublishOptions
+          ) => {
+            const existingPub = lp.getTrackPublication(source);
+            const existingTrack = existingPub?.track?.mediaStreamTrack || null;
+            if (track) {
+              if (existingTrack === track) return;
+              if (existingTrack) {
+                await lp.unpublishTrack(existingTrack, false).catch(() => {});
+              }
+              await lp.publishTrack(track, publishOpts).catch(() => {});
+            } else if (existingTrack) {
+              await lp.unpublishTrack(existingTrack, false).catch(() => {});
+            }
+          };
+
+          await syncOne(Track.Source.Microphone, audioTrack, {
+            source: Track.Source.Microphone,
+            audioPreset: AudioPresets.speech,
+            dtx: true,
+            red: true,
+          });
+          await syncOne(Track.Source.Camera, camTrack, {
+            source: Track.Source.Camera,
+            simulcast: true,
+            videoEncoding: { maxBitrate: 300_000, maxFramerate: 15 },
+          });
+          await syncOne(Track.Source.ScreenShare, screenTrack, {
+            source: Track.Source.ScreenShare,
+            simulcast: false,
+            videoEncoding: { maxBitrate: 500_000, maxFramerate: 12 },
+          });
+        })
+        .catch(() => {});
+    },
+    []
+  );
+
+  const syncTracksToPeers = useCallback(
+    (stream: MediaStream | null, screen: MediaStream | null) => {
+      if (livekitModeRef.current) {
+        const lkRoom = livekitRoomRef.current;
+        if (lkRoom) {
+          syncTracksToLiveKit(lkRoom, stream, screen);
+        }
+        return;
       }
+
+      const camTrack = stream?.getVideoTracks().find((t) => t.readyState === 'live') || null;
+      const screenTrack = screen?.getVideoTracks().find((t) => t.readyState === 'live') || null;
+      const audioTrack =
+        stream?.getAudioTracks().find((t) => t.readyState === 'live' && t.enabled) || null;
+
+      const peerCount = Math.max(1, participantsRef.current.length);
+      // Audio-first bandwidth budget: keep video lightweight so speech never stutters on mobile data
+      const targetVideoBitrate =
+        peerCount <= 4 ? 260_000 : peerCount <= 10 ? 150_000 : 100_000;
+
+      const applySenderQuality = async (
+        sender: RTCRtpSender,
+        kind: 'audio' | 'video',
+        maxBitrate?: number
+      ) => {
+        try {
+          const params = sender.getParameters();
+          if (!params.encodings || params.encodings.length === 0) {
+            params.encodings = [{}];
+          }
+          let changed = false;
+          const enc = params.encodings[0] as RTCRtpEncodingParameters & { priority?: string };
+          const desiredPriority = kind === 'audio' ? 'high' : 'low';
+          if (enc.priority !== desiredPriority) {
+            enc.priority = desiredPriority;
+            changed = true;
+          }
+          if (kind === 'video' && maxBitrate && enc.maxBitrate !== maxBitrate) {
+            enc.maxBitrate = maxBitrate;
+            enc.maxFramerate = 15;
+            changed = true;
+          }
+          if (changed) {
+            await sender.setParameters(params);
+          }
+        } catch {
+          // Some mobile browsers ignore dynamic setParameters before ICE connects
+        }
+      };
+
+      const attachSenderTrack = async (
+        pc: RTCPeerConnection,
+        sender: RTCRtpSender,
+        track: MediaStreamTrack | null,
+        ownerStream: MediaStream | null,
+        preferredDirection: RTCRtpTransceiverDirection
+      ): Promise<boolean> => {
+        const hadNoTrack = !sender.track;
+        const trackChanged = sender.track !== track;
+        if (trackChanged) {
+          await sender.replaceTrack(track).catch(() => {});
+          if (track && ownerStream && typeof sender.setStreams === 'function') {
+            try {
+              sender.setStreams(ownerStream);
+            } catch {
+              // Older browsers may ignore setStreams on replaced senders
+            }
+          }
+        }
+        if (track && (track.kind === 'video' || track.kind === 'audio')) {
+          await applySenderQuality(
+            sender,
+            track.kind,
+            track.kind === 'video' ? targetVideoBitrate : undefined
+          );
+        }
+        const transceiver = pc.getTransceivers().find((tr) => tr.sender === sender);
+      let requiresOffer = false;
+      if (track && transceiver) {
+        if (transceiver.direction !== preferredDirection && transceiver.direction !== 'sendrecv') {
+          transceiver.direction = preferredDirection;
+          requiresOffer = true;
+        }
+        const curDir = transceiver.currentDirection;
+        if (curDir !== 'sendrecv' && curDir !== 'sendonly') {
+          requiresOffer = true;
+        }
+        // Transitioning a previously trackless transceiver to a live track requires SDP renegotiation
+        // so Safari / iOS / Android Chrome negotiate SSRC + msid cleanly and unmute the remote track.
+        if (hadNoTrack) {
+          requiresOffer = true;
+        }
+      }
+      return requiresOffer;
     };
 
     for (const [remoteSocketId, pc] of peersRef.current.entries()) {
@@ -594,54 +762,76 @@ function useClassroomRealtime({
       const bundle = peerSendersRef.current.get(remoteSocketId) || {};
       peerSendersRef.current.set(remoteSocketId, bundle);
 
-      if (camTrack && stream) {
-        if (bundle.camera) {
-          bundle.camera.replaceTrack(camTrack).catch(() => {});
-          ensureSenderDirection(pc, bundle.camera, remoteSocketId, 'sendrecv');
-        } else {
-          try {
-            const tr = pc.addTransceiver(camTrack, { direction: 'sendrecv', streams: [stream] });
-            bundle.camera = tr.sender;
-          } catch {
-            // ignore closed pc
+      void (async () => {
+        if (pc.connectionState === 'closed' || pc.signalingState === 'closed') return;
+        let needsRenegotiate = false;
+        if (state) state.isSyncingTracks = true;
+        try {
+          if (camTrack && stream) {
+            if (bundle.camera) {
+              if (await attachSenderTrack(pc, bundle.camera, camTrack, stream, 'sendrecv')) {
+                needsRenegotiate = true;
+              }
+            } else {
+              try {
+                const tr = pc.addTransceiver(camTrack, { direction: 'sendrecv', streams: [stream] });
+                bundle.camera = tr.sender;
+                needsRenegotiate = true;
+              } catch {
+                // ignore closed pc
+              }
+            }
+          } else if (bundle.camera && bundle.camera.track) {
+            await bundle.camera.replaceTrack(null).catch(() => {});
           }
-        }
-      } else if (bundle.camera) {
-        bundle.camera.replaceTrack(null).catch(() => {});
-      }
 
-      if (screenTrack && screen) {
-        if (bundle.screen) {
-          bundle.screen.replaceTrack(screenTrack).catch(() => {});
-          ensureSenderDirection(pc, bundle.screen, remoteSocketId, 'sendonly');
-        } else {
-          try {
-            bundle.screen = pc.addTrack(screenTrack, screen);
-          } catch {
-            // ignore closed pc
+          if (screenTrack && screen) {
+            if (bundle.screen) {
+              if (await attachSenderTrack(pc, bundle.screen, screenTrack, screen, 'sendonly')) {
+                needsRenegotiate = true;
+              }
+            } else {
+              try {
+                bundle.screen = pc.addTrack(screenTrack, screen);
+                needsRenegotiate = true;
+              } catch {
+                // ignore closed pc
+              }
+            }
+          } else if (bundle.screen && bundle.screen.track) {
+            await bundle.screen.replaceTrack(null).catch(() => {});
           }
-        }
-      } else if (bundle.screen) {
-        bundle.screen.replaceTrack(null).catch(() => {});
-      }
 
-      if (audioTrack && stream) {
-        if (bundle.audio) {
-          bundle.audio.replaceTrack(audioTrack).catch(() => {});
-          ensureSenderDirection(pc, bundle.audio, remoteSocketId, 'sendrecv');
-        } else {
-          try {
-            const tr = pc.addTransceiver(audioTrack, { direction: 'sendrecv', streams: [stream] });
-            bundle.audio = tr.sender;
-          } catch {
-            // ignore closed pc
+          if (audioTrack && stream) {
+            if (bundle.audio) {
+              if (await attachSenderTrack(pc, bundle.audio, audioTrack, stream, 'sendrecv')) {
+                needsRenegotiate = true;
+              }
+            } else {
+              try {
+                const tr = pc.addTransceiver(audioTrack, { direction: 'sendrecv', streams: [stream] });
+                bundle.audio = tr.sender;
+                needsRenegotiate = true;
+              } catch {
+                // ignore closed pc
+              }
+            }
+          } else if (bundle.audio && bundle.audio.track) {
+            await bundle.audio.replaceTrack(null).catch(() => {});
           }
+        } finally {
+          if (state) state.isSyncingTracks = false;
         }
-      } else if (bundle.audio) {
-        bundle.audio.replaceTrack(null).catch(() => {});
-      }
+
+        const postConn = pc.connectionState as RTCPeerConnectionState;
+        const postSig = pc.signalingState as RTCSignalingState;
+        if (needsRenegotiate && postConn !== 'closed' && postSig !== 'closed') {
+          const runOffer = peerNegotiateRef.current.get(remoteSocketId);
+          if (runOffer) void runOffer(false);
+        }
+      })();
     }
-  }, []);
+  }, [syncTracksToLiveKit]);
 
   const createPeerConnection = useCallback(
     (remoteSocketId: string, isInitiator: boolean) => {
@@ -655,19 +845,25 @@ function useClassroomRealtime({
 
       const pc = new RTCPeerConnection({
         iceServers: iceServersRef.current,
-        iceCandidatePoolSize: 4,
+        iceTransportPolicy: iceTransportPolicyRef.current,
+        iceCandidatePoolSize: 6,
       });
       peersRef.current.set(remoteSocketId, pc);
 
       const state: PeerRuntimeState = {
         isInitiator,
         suppressNegotiation: true,
+        isSyncingTracks: false,
         makingOffer: false,
+        isHandlingRemoteOffer: false,
         ignoreOffer: false,
         isSettingRemoteAnswerPending: false,
         needsNegotiation: false,
-        iceRestarted: false,
+        hasConnectedOnce: false,
+        iceRestartCount: 0,
         disconnectTimer: null,
+        watchdogTimer: null,
+        reconnectTimer: null,
         pendingCandidates: [],
       };
       peerStateRef.current.set(remoteSocketId, state);
@@ -675,7 +871,7 @@ function useClassroomRealtime({
       const runOfferNegotiation = async (iceRestart = false) => {
         if (pc.connectionState === 'closed' || pc.signalingState === 'closed') return;
         if (state.suppressNegotiation && !iceRestart) return;
-        if (state.makingOffer || pc.signalingState !== 'stable') {
+        if (state.makingOffer || state.isHandlingRemoteOffer || pc.signalingState !== 'stable') {
           state.needsNegotiation = true;
           return;
         }
@@ -683,7 +879,7 @@ function useClassroomRealtime({
         try {
           state.makingOffer = true;
           const offer = await pc.createOffer(iceRestart ? { iceRestart: true } : undefined);
-          if (pc.signalingState !== 'stable') {
+          if (state.isHandlingRemoteOffer || (pc.signalingState as RTCSignalingState) !== 'stable') {
             state.needsNegotiation = true;
             return;
           }
@@ -691,14 +887,18 @@ function useClassroomRealtime({
           if (pc.localDescription && socketRef.current?.connected) {
             socketRef.current.emit('webrtc:offer', {
               toSocketId: remoteSocketId,
-              sdp: pc.localDescription,
+              sdp: {
+                type: pc.localDescription.type,
+                sdp: pc.localDescription.sdp,
+              },
             });
           }
         } catch {
           // transient negotiation errors will be retried when signaling returns to stable
         } finally {
           state.makingOffer = false;
-          if (state.needsNegotiation && pc.signalingState === 'stable') {
+          const postSig = pc.signalingState as RTCSignalingState;
+          if (state.needsNegotiation && !state.isHandlingRemoteOffer && postSig === 'stable') {
             void runOfferNegotiation(false);
           }
         }
@@ -715,8 +915,7 @@ function useClassroomRealtime({
         const camTrack = stream?.getVideoTracks().find((t) => t.readyState === 'live') || null;
         const screenTrack = screen?.getVideoTracks().find((t) => t.readyState === 'live') || null;
 
-        // Pre-allocate bidirectional sendrecv transceivers so both peers can toggle mic/camera
-        // anytime via replaceTrack() without SDP glare or extra round-trips.
+        // Pre-allocate bidirectional sendrecv transceivers on stable m-lines.
         const audioTr = pc.addTransceiver(audioTrack || 'audio', {
           direction: 'sendrecv',
           ...(audioTrack && stream ? { streams: [stream] } : {}),
@@ -750,48 +949,81 @@ function useClassroomRealtime({
         const track = event.track;
         if (!track) return;
         const incomingStream = event.streams?.[0];
-        const streamId = incomingStream?.id || '__default__';
 
         let trackMap = remoteTracksRef.current.get(remoteSocketId);
         if (!trackMap) {
           trackMap = new Map();
           remoteTracksRef.current.set(remoteSocketId, trackMap);
         }
+        const prevEntry = trackMap.get(track.id);
+        const streamId = incomingStream?.id || prevEntry?.streamId || '__default__';
         trackMap.set(track.id, { track, streamId });
 
         const refresh = () => rebuildRemotePeerMedia(remoteSocketId);
-        track.onunmute = refresh;
-        track.onmute = refresh;
-        track.onended = () => {
-          remoteTracksRef.current.get(remoteSocketId)?.delete(track.id);
-          refresh();
-        };
-        if (incomingStream) {
-          incomingStream.onremovetrack = (removeEvent) => {
-            if (removeEvent.track) {
-              remoteTracksRef.current.get(remoteSocketId)?.delete(removeEvent.track.id);
-            }
+        if (!boundRemoteTracksRef.current.has(track)) {
+          boundRemoteTracksRef.current.add(track);
+          track.addEventListener('unmute', refresh);
+          track.addEventListener('mute', refresh);
+          track.addEventListener('ended', () => {
+            remoteTracksRef.current.get(remoteSocketId)?.delete(track.id);
             refresh();
-          };
+          });
         }
         refresh();
       };
+
+      const triggerIceRestartOrRequest = () => {
+        if (pc.connectionState === 'closed' || pc.signalingState === 'closed') return;
+        if (state.isInitiator) {
+          state.suppressNegotiation = false;
+          void runOfferNegotiation(true);
+        } else if (socketRef.current?.connected) {
+          socketRef.current.emit('webrtc:reconnect-request', { toSocketId: remoteSocketId });
+        }
+      };
+
+      // Watchdog: if initial connection never reaches connected within 12s, re-trigger ICE/offer
+      state.watchdogTimer = window.setTimeout(() => {
+        state.watchdogTimer = null;
+        if (
+          !state.hasConnectedOnce &&
+          pc.connectionState !== 'connected' &&
+          pc.iceConnectionState !== 'connected' &&
+          pc.iceConnectionState !== 'completed' &&
+          pc.connectionState !== 'closed'
+        ) {
+          if (state.iceRestartCount < 2) {
+            state.iceRestartCount += 1;
+            triggerIceRestartOrRequest();
+          }
+        }
+      }, 12000);
 
       const handleNetworkState = () => {
         const conn = pc.connectionState;
         const ice = pc.iceConnectionState;
 
         if (conn === 'connected' || ice === 'connected' || ice === 'completed') {
+          state.hasConnectedOnce = true;
+          state.iceRestartCount = 0;
           if (state.disconnectTimer !== null) {
             window.clearTimeout(state.disconnectTimer);
             state.disconnectTimer = null;
           }
-          state.iceRestarted = false;
+          if (state.watchdogTimer !== null) {
+            window.clearTimeout(state.watchdogTimer);
+            state.watchdogTimer = null;
+          }
+          if (state.reconnectTimer !== null) {
+            window.clearTimeout(state.reconnectTimer);
+            state.reconnectTimer = null;
+          }
           return;
         }
 
         if (conn === 'disconnected' || ice === 'disconnected') {
           if (state.disconnectTimer === null) {
+            const delayMs = state.isInitiator ? 3500 : 5000;
             state.disconnectTimer = window.setTimeout(() => {
               state.disconnectTimer = null;
               if (
@@ -800,28 +1032,56 @@ function useClassroomRealtime({
                 pc.iceConnectionState === 'disconnected' ||
                 pc.iceConnectionState === 'failed'
               ) {
-                if (!state.iceRestarted) {
-                  state.iceRestarted = true;
-                  void runOfferNegotiation(true);
+                if (state.iceRestartCount < 2) {
+                  state.iceRestartCount += 1;
+                  triggerIceRestartOrRequest();
                 }
               }
-            }, 4000);
+            }, delayMs);
           }
           return;
         }
 
         if (conn === 'failed' || ice === 'failed') {
-          if (!state.iceRestarted) {
-            state.iceRestarted = true;
-            void runOfferNegotiation(true);
+          if (state.iceRestartCount < 2) {
+            state.iceRestartCount += 1;
+            const staggerMs = state.isInitiator ? 300 : 1600;
+            if (state.reconnectTimer === null) {
+              state.reconnectTimer = window.setTimeout(() => {
+                state.reconnectTimer = null;
+                triggerIceRestartOrRequest();
+              }, staggerMs);
+            }
           } else {
             if (!turnConfiguredRef.current && !warnedTurnOnceRef.current) {
               warnedTurnOnceRef.current = true;
               onNotifyRef.current(
-                'اتصال مستقیم صوت و تصویر بین دو شبکه اینترنت متفاوت برقرار نشد. برای شبکه‌های محدود به تنظیم سرور TURN نیاز است.'
+                'اتصال مستقیم صوت و تصویر بین دو شبکه اینترنت متفاوت برقرار نشد. برای ارتباط بین سیم‌کارت و وای‌فای باید سرور TURN روی سرور تنظیم شود.'
               );
             }
-            cleanupPeer(remoteSocketId);
+            // Rebuild peer connection after backoff instead of leaving it permanently dead
+            if (state.reconnectTimer === null) {
+              state.reconnectTimer = window.setTimeout(() => {
+                const stillPresent = participantsRef.current.some(
+                  (p) => p.socketId === remoteSocketId
+                );
+                cleanupPeer(remoteSocketId);
+                if (stillPresent && socketRef.current?.connected && socketRef.current.id) {
+                  const shouldInit = socketRef.current.id > remoteSocketId;
+                  const freshPc = createPeerConnection(remoteSocketId, shouldInit);
+                  const freshState = peerStateRef.current.get(remoteSocketId);
+                  if (shouldInit && freshState && freshPc.signalingState === 'stable') {
+                    freshState.suppressNegotiation = false;
+                    const runOffer = peerNegotiateRef.current.get(remoteSocketId);
+                    if (runOffer) void runOffer(false);
+                  } else if (!shouldInit) {
+                    socketRef.current.emit('webrtc:reconnect-request', {
+                      toSocketId: remoteSocketId,
+                    });
+                  }
+                }
+              }, 4000);
+            }
           }
           return;
         }
@@ -835,14 +1095,21 @@ function useClassroomRealtime({
       pc.oniceconnectionstatechange = handleNetworkState;
 
       pc.onnegotiationneeded = () => {
-        if (state.suppressNegotiation) return;
+        if (
+          state.suppressNegotiation ||
+          state.isSyncingTracks ||
+          state.makingOffer ||
+          state.isHandlingRemoteOffer
+        ) {
+          return;
+        }
         void runOfferNegotiation(false);
       };
 
       pc.onsignalingstatechange = () => {
-        if (pc.signalingState === 'stable') {
+        if (pc.signalingState === 'stable' && !state.isHandlingRemoteOffer) {
           state.ignoreOffer = false;
-          if (state.needsNegotiation && !state.suppressNegotiation) {
+          if (state.needsNegotiation && !state.suppressNegotiation && !state.makingOffer) {
             void runOfferNegotiation(false);
           }
         }
@@ -860,26 +1127,199 @@ function useClassroomRealtime({
     let activeSocket: Socket | null = null;
     warnedTurnOnceRef.current = false;
 
-    const initRealtime = async () => {
+    const refreshIceConfig = async () => {
       try {
         const cfg = await requestJson<{
           iceServers: RTCIceServer[];
           turnConfigured?: boolean;
+          iceTransportPolicy?: RTCIceTransportPolicy;
+          livekitConfigured?: boolean;
         }>('/api/webrtc/ice-config', {}, token);
         if (!isDisposed && Array.isArray(cfg.iceServers) && cfg.iceServers.length > 0) {
           iceServersRef.current = cfg.iceServers;
           turnConfiguredRef.current = Boolean(cfg.turnConfigured);
+          iceTransportPolicyRef.current =
+            cfg.iceTransportPolicy === 'relay' ? 'relay' : 'all';
         }
+        return Boolean(cfg.livekitConfigured);
       } catch {
         // Fallback to default STUN servers
+        return false;
+      }
+    };
+
+    const rebuildLiveKitParticipant = (participant: RemoteParticipant) => {
+      const identityKey = participant.identity;
+      if (!identityKey) return;
+      const liveAudioTracks: MediaStreamTrack[] = [];
+      const liveVideoEntries: Array<{ id: string; trackId: string; stream: MediaStream }> = [];
+
+      for (const pub of participant.trackPublications.values()) {
+        const mediaTrack = pub.track?.mediaStreamTrack;
+        if (!mediaTrack || mediaTrack.readyState === 'ended') continue;
+        if (pub.kind === Track.Kind.Audio) {
+          liveAudioTracks.push(mediaTrack);
+        } else if (pub.kind === Track.Kind.Video) {
+          const cacheKey = `${identityKey}:${mediaTrack.id}`;
+          let cachedVideoStream = remoteVideoStreamCacheRef.current.get(cacheKey);
+          if (!cachedVideoStream || !cachedVideoStream.getVideoTracks().includes(mediaTrack)) {
+            cachedVideoStream = new MediaStream([mediaTrack]);
+            remoteVideoStreamCacheRef.current.set(cacheKey, cachedVideoStream);
+          }
+          liveVideoEntries.push({
+            id: pub.source === Track.Source.ScreenShare ? '__screen__' : '__camera__',
+            trackId: mediaTrack.id,
+            stream: cachedVideoStream,
+          });
+        }
       }
 
+      let audioStream: MediaStream | null = null;
+      if (liveAudioTracks.length > 0) {
+        const existing = remoteAudioStreamCacheRef.current.get(identityKey);
+        const existingIds = existing
+          ? existing
+              .getAudioTracks()
+              .map((t) => t.id)
+              .sort()
+              .join(',')
+          : '';
+        const nextIds = liveAudioTracks
+          .map((t) => t.id)
+          .sort()
+          .join(',');
+        if (existing && existingIds === nextIds) {
+          audioStream = existing;
+        } else {
+          audioStream = new MediaStream(liveAudioTracks);
+          remoteAudioStreamCacheRef.current.set(identityKey, audioStream);
+        }
+      } else {
+        remoteAudioStreamCacheRef.current.delete(identityKey);
+      }
+
+      setRemoteMedia((prev) => ({
+        ...prev,
+        [identityKey]: {
+          audioStream,
+          videoEntries: liveVideoEntries,
+          revision: (prev[identityKey]?.revision ?? 0) + 1,
+        },
+      }));
+    };
+
+    const removeLiveKitParticipant = (identityKey: string) => {
+      remoteAudioStreamCacheRef.current.delete(identityKey);
+      for (const key of Array.from(remoteVideoStreamCacheRef.current.keys())) {
+        if (key.startsWith(`${identityKey}:`)) {
+          remoteVideoStreamCacheRef.current.delete(key);
+        }
+      }
+      setRemoteMedia((prev) => {
+        if (!(identityKey in prev)) return prev;
+        const next = { ...prev };
+        delete next[identityKey];
+        return next;
+      });
+    };
+
+    const connectLiveKitSfu = async (): Promise<boolean> => {
+      try {
+        const lkInfo = await requestJson<{
+          url: string;
+          token: string;
+          roomName: string;
+          identity: string;
+          iceTransportPolicy?: RTCIceTransportPolicy;
+        }>(
+          '/api/webrtc/livekit-token',
+          {
+            method: 'POST',
+            body: JSON.stringify({ classId }),
+          },
+          token
+        );
+        if (isDisposed || !lkInfo?.url || !lkInfo?.token) return false;
+
+        const lkRoom = new Room({
+          adaptiveStream: true,
+          dynacast: true,
+          videoCaptureDefaults: {
+            resolution: VideoPresets.h360.resolution,
+          },
+          publishDefaults: {
+            audioPreset: AudioPresets.speech,
+            videoEncoding: { maxBitrate: 300_000, maxFramerate: 15 },
+            simulcast: true,
+            dtx: true,
+            red: true,
+          },
+        });
+
+        lkRoom.on(RoomEvent.TrackSubscribed, (_track, _pub, participant) => {
+          rebuildLiveKitParticipant(participant);
+        });
+        lkRoom.on(RoomEvent.TrackUnsubscribed, (_track, _pub, participant) => {
+          rebuildLiveKitParticipant(participant);
+        });
+        lkRoom.on(RoomEvent.TrackMuted, (_pub, participant) => {
+          if (participant !== lkRoom.localParticipant) {
+            rebuildLiveKitParticipant(participant as RemoteParticipant);
+          }
+        });
+        lkRoom.on(RoomEvent.TrackUnmuted, (_pub, participant) => {
+          if (participant !== lkRoom.localParticipant) {
+            rebuildLiveKitParticipant(participant as RemoteParticipant);
+          }
+        });
+        lkRoom.on(RoomEvent.ParticipantDisconnected, (participant) => {
+          removeLiveKitParticipant(participant.identity);
+        });
+        lkRoom.on(RoomEvent.Reconnected, () => {
+          for (const rp of lkRoom.remoteParticipants.values()) {
+            rebuildLiveKitParticipant(rp);
+          }
+          syncTracksToLiveKit(lkRoom, localStreamRef.current, localScreenRef.current);
+        });
+
+        await lkRoom.connect(lkInfo.url, lkInfo.token, {
+          rtcConfig: {
+            iceTransportPolicy: lkInfo.iceTransportPolicy === 'relay' ? 'relay' : 'all',
+          },
+        });
+        if (isDisposed) {
+          await lkRoom.disconnect();
+          return false;
+        }
+
+        livekitModeRef.current = true;
+        livekitRoomRef.current = lkRoom;
+
+        for (const rp of lkRoom.remoteParticipants.values()) {
+          rebuildLiveKitParticipant(rp);
+        }
+        syncTracksToLiveKit(lkRoom, localStreamRef.current, localScreenRef.current);
+        return true;
+      } catch {
+        livekitModeRef.current = false;
+        livekitRoomRef.current = null;
+        return false;
+      }
+    };
+
+    const initRealtime = async () => {
+      const hasLiveKit = await refreshIceConfig();
       if (isDisposed) return;
+
+      if (hasLiveKit) {
+        await connectLiveKitSfu();
+        if (isDisposed) return;
+      }
 
       const socket = io(SOCKET_URL, {
         auth: { token, classId },
         reconnection: true,
-        reconnectionAttempts: 15,
+        reconnectionAttempts: 20,
         reconnectionDelay: 1000,
         reconnectionDelayMax: 5000,
       });
@@ -887,6 +1327,7 @@ function useClassroomRealtime({
       socketRef.current = socket;
 
       const ensurePeerWithDeterministicOffer = (remoteSocketId: string) => {
+        if (livekitModeRef.current) return;
         if (!remoteSocketId || !socket.id || remoteSocketId === socket.id) return;
         const alreadyExists = peersRef.current.has(remoteSocketId);
         // Deterministic initiator: higher socketId pre-allocates sendrecv transceivers & sends the initial offer
@@ -905,7 +1346,8 @@ function useClassroomRealtime({
       socket.on('connect', () => {
         const nextId = socket.id ?? null;
         if (prevSocketIdRef.current && nextId && prevSocketIdRef.current !== nextId) {
-          // Socket reconnected with a brand-new socketId; discard stale PeerConnections so peers renegotiate cleanly
+          // Socket reconnected with a brand-new socketId; refresh ICE config and discard stale PeerConnections
+          void refreshIceConfig();
           for (const sid of Array.from(peersRef.current.keys())) {
             cleanupPeer(sid);
           }
@@ -977,6 +1419,7 @@ function useClassroomRealtime({
           roster: RoomRosterItem[];
         }) => {
           const list = payload.participants || [];
+          participantsRef.current = list;
           setParticipants(list);
           setRoster(payload.roster || []);
           setGlobalChatEnabled(Boolean(payload.classInfo?.globalChatEnabled));
@@ -987,21 +1430,53 @@ function useClassroomRealtime({
           const me = list.find((p) => p.socketId === socket.id);
           if (me) {
             setMicAllowed(me.micAllowed);
-            setMicOn(me.micOn);
-            setCameraOn(me.cameraOn);
             setHandRaised(me.handRaised);
-            setScreenSharing(me.screenSharing);
+
+            // Enforce server mic revocation immediately, but avoid clobbering active local tracks
+            // due to an out-of-order room:state broadcast right after toggling camera/mic.
+            if (!me.micAllowed && micOnRef.current) {
+              setMicOn(false);
+              localStreamRef.current?.getAudioTracks().forEach((t) => {
+                t.enabled = false;
+              });
+              syncTracksToPeers(localStreamRef.current, localScreenRef.current);
+            } else {
+              const hasLocalLiveAudio = Boolean(
+                localStreamRef.current
+                  ?.getAudioTracks()
+                  .some((t) => t.readyState === 'live' && t.enabled)
+              );
+              if (me.micAllowed && hasLocalLiveAudio && !me.micOn && micOnRef.current) {
+                socket.emit('media:update', { micOn: true });
+              } else if (!hasLocalLiveAudio) {
+                setMicOn(me.micOn);
+              }
+            }
+
+            const hasLocalLiveCam = Boolean(
+              localStreamRef.current?.getVideoTracks().some((t) => t.readyState === 'live')
+            );
+            if (hasLocalLiveCam && !me.cameraOn && cameraOnRef.current) {
+              socket.emit('media:update', { cameraOn: true });
+            } else if (!hasLocalLiveCam) {
+              setCameraOn(me.cameraOn);
+            }
+
+            const hasLocalLiveScreen = Boolean(
+              localScreenRef.current?.getVideoTracks().some((t) => t.readyState === 'live')
+            );
+            if (!hasLocalLiveScreen) {
+              setScreenSharing(me.screenSharing);
+            }
           }
 
           // Reconcile PeerConnections with live participants list:
-          // 1) Close peers who are no longer in the room
           const activeIds = new Set(list.map((p) => p.socketId));
           for (const sid of Array.from(peersRef.current.keys())) {
             if (!activeIds.has(sid)) {
               cleanupPeer(sid);
             }
           }
-          // 2) Ensure every remote participant has an active RTCPeerConnection
           for (const p of list) {
             if (p.socketId !== socket.id) {
               ensurePeerWithDeterministicOffer(p.socketId);
@@ -1024,6 +1499,7 @@ function useClassroomRealtime({
       socket.on(
         'webrtc:offer',
         async (payload: { fromSocketId: string; sdp: RTCSessionDescriptionInit }) => {
+          if (livekitModeRef.current) return;
           if (!payload?.fromSocketId || !payload?.sdp || payload.fromSocketId === socket.id) return;
           const isInitiator = Boolean(socket.id && socket.id > payload.fromSocketId);
           const pc = createPeerConnection(payload.fromSocketId, isInitiator);
@@ -1039,6 +1515,7 @@ function useClassroomRealtime({
           if (state.ignoreOffer) return;
 
           try {
+            state.isHandlingRemoteOffer = true;
             if (offerCollision && pc.signalingState !== 'stable') {
               await pc.setLocalDescription({ type: 'rollback' });
             }
@@ -1074,10 +1551,26 @@ function useClassroomRealtime({
               localStreamNow?.getVideoTracks().find((t) => t.readyState === 'live') || null;
             if (bundle.audio && liveAudio && bundle.audio.track !== liveAudio) {
               await bundle.audio.replaceTrack(liveAudio).catch(() => {});
+              if (localStreamNow && typeof bundle.audio.setStreams === 'function') {
+                try {
+                  bundle.audio.setStreams(localStreamNow);
+                } catch {
+                  // ignore
+                }
+              }
             }
             if (bundle.camera && liveCam && bundle.camera.track !== liveCam) {
               await bundle.camera.replaceTrack(liveCam).catch(() => {});
+              if (localStreamNow && typeof bundle.camera.setStreams === 'function') {
+                try {
+                  bundle.camera.setStreams(localStreamNow);
+                } catch {
+                  // ignore
+                }
+              }
             }
+
+            rebuildRemotePeerMedia(payload.fromSocketId);
 
             if (state.pendingCandidates.length) {
               const queued = state.pendingCandidates.splice(0);
@@ -1091,7 +1584,10 @@ function useClassroomRealtime({
             if (pc.localDescription) {
               socket.emit('webrtc:answer', {
                 toSocketId: payload.fromSocketId,
-                sdp: pc.localDescription,
+                sdp: {
+                  type: pc.localDescription.type,
+                  sdp: pc.localDescription.sdp,
+                },
               });
             }
 
@@ -1101,6 +1597,13 @@ function useClassroomRealtime({
             }
           } catch {
             // If signaling gets out of sync, next renegotiation or reconnect recovers cleanly
+          } finally {
+            state.isHandlingRemoteOffer = false;
+            const postSig = pc.signalingState as RTCSignalingState;
+            if (state.needsNegotiation && !state.suppressNegotiation && postSig === 'stable') {
+              const runOffer = peerNegotiateRef.current.get(payload.fromSocketId);
+              if (runOffer) void runOffer(false);
+            }
           }
         }
       );
@@ -1117,11 +1620,17 @@ function useClassroomRealtime({
             await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
             state.ignoreOffer = false;
             state.suppressNegotiation = false;
+            rebuildRemotePeerMedia(payload.fromSocketId);
             if (state.pendingCandidates.length) {
               const queued = state.pendingCandidates.splice(0);
               for (const cand of queued) {
                 await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
               }
+            }
+            const postSig = pc.signalingState as RTCSignalingState;
+            if (state.needsNegotiation && postSig === 'stable') {
+              const runOffer = peerNegotiateRef.current.get(payload.fromSocketId);
+              if (runOffer) void runOffer(false);
             }
           } catch {
             // ignore stale answers
@@ -1134,6 +1643,7 @@ function useClassroomRealtime({
       socket.on(
         'webrtc:ice-candidate',
         async (payload: { fromSocketId: string; candidate: RTCIceCandidateInit }) => {
+          if (livekitModeRef.current) return;
           if (!payload?.fromSocketId || !payload?.candidate || payload.fromSocketId === socket.id) {
             return;
           }
@@ -1153,6 +1663,31 @@ function useClassroomRealtime({
         }
       );
 
+      socket.on('webrtc:reconnect-request', (payload: { fromSocketId?: string }) => {
+        if (livekitModeRef.current) return;
+        const remoteId = payload?.fromSocketId;
+        if (!remoteId || !socket.id || remoteId === socket.id) return;
+        const isInit = socket.id > remoteId;
+        const existingPc = peersRef.current.get(remoteId);
+        if (!existingPc || existingPc.connectionState === 'closed') {
+          const freshPc = createPeerConnection(remoteId, isInit);
+          const freshState = peerStateRef.current.get(remoteId);
+          if (freshState && freshPc.signalingState === 'stable') {
+            freshState.suppressNegotiation = false;
+            const runOffer = peerNegotiateRef.current.get(remoteId);
+            if (runOffer) void runOffer(false);
+          }
+          return;
+        }
+        const st = peerStateRef.current.get(remoteId);
+        if (st) {
+          st.suppressNegotiation = false;
+          st.iceRestartCount = 0;
+        }
+        const runOffer = peerNegotiateRef.current.get(remoteId);
+        if (runOffer) void runOffer(true);
+      });
+
       socket.on('room:peer-left', (p: { socketId: string }) => {
         if (p?.socketId) cleanupPeer(p.socketId);
       });
@@ -1160,6 +1695,7 @@ function useClassroomRealtime({
 
     const handleOnline = () => {
       if (isDisposed) return;
+      void refreshIceConfig();
       for (const [sid, pc] of peersRef.current.entries()) {
         if (
           pc.connectionState === 'disconnected' ||
@@ -1168,7 +1704,10 @@ function useClassroomRealtime({
           pc.iceConnectionState === 'failed'
         ) {
           const st = peerStateRef.current.get(sid);
-          if (st) st.iceRestarted = false;
+          if (st) {
+            st.iceRestartCount = 0;
+            st.suppressNegotiation = false;
+          }
           const runOffer = peerNegotiateRef.current.get(sid);
           if (runOffer) void runOffer(true);
         }
@@ -1182,13 +1721,20 @@ function useClassroomRealtime({
       isDisposed = true;
       window.removeEventListener('online', handleOnline);
       prevSocketIdRef.current = null;
+      participantsRef.current = [];
       if (activeSocket) {
         activeSocket.io.opts.reconnection = false;
         activeSocket.disconnect();
       }
       socketRef.current = null;
       setRoomClassCode(null);
+      if (livekitRoomRef.current) {
+        void livekitRoomRef.current.disconnect().catch(() => {});
+        livekitRoomRef.current = null;
+      }
+      livekitModeRef.current = false;
       for (const sid of Array.from(peersRef.current.keys())) cleanupPeer(sid);
+      setRemoteMedia({});
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((t) => t.stop());
         localStreamRef.current = null;
@@ -1201,7 +1747,7 @@ function useClassroomRealtime({
       }
       setConnected(false);
     };
-  }, [token, classId, cleanupPeer, createPeerConnection, syncTracksToPeers]);
+  }, [token, classId, cleanupPeer, createPeerConnection, syncTracksToLiveKit, syncTracksToPeers]);
 
   const ensureMediaStream = useCallback(async (wantAudio: boolean, wantVideo: boolean) => {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -1224,14 +1770,15 @@ function useClassroomRealtime({
               echoCancellation: true,
               noiseSuppression: true,
               autoGainControl: true,
+              channelCount: 1,
             }
           : false,
         video: needsVideo
           ? {
               facingMode: 'user',
-              width: { ideal: 640, max: 1280 },
-              height: { ideal: 480, max: 720 },
-              frameRate: { ideal: 24, max: 30 },
+              width: { ideal: 480, max: 640 },
+              height: { ideal: 360, max: 480 },
+              frameRate: { ideal: 15, max: 20 },
             }
           : false,
       };
@@ -1388,6 +1935,13 @@ function useClassroomRealtime({
     socketRef.current?.emit('chat:send', { text: clean });
   }, []);
 
+  const unlockRemoteAudio = useCallback(() => {
+    unlockAllRemoteAudioElements();
+    if (livekitRoomRef.current) {
+      void livekitRoomRef.current.startAudio().catch(() => {});
+    }
+  }, []);
+
   return {
     connected,
     roomClassCode,
@@ -1412,6 +1966,7 @@ function useClassroomRealtime({
     muteAllStudents,
     setGlobalChat,
     sendChatMessage,
+    unlockRemoteAudio,
   };
 }
 
@@ -3805,6 +4360,21 @@ const ChangePasswordPage: React.FC = () => {
 // ============================================================================
 // 7. LIVE CLASSROOM PAGE (Dark Grid + Light Presentation & Control Drawer)
 // ============================================================================
+const activeRemoteAudioElements = new Set<HTMLAudioElement>();
+
+function unlockAllRemoteAudioElements(): void {
+  activeRemoteAudioElements.forEach((el) => {
+    try {
+      el.volume = 1;
+      el.muted = false;
+      const p = el.play();
+      if (p) p.catch(() => {});
+    } catch {
+      // ignore
+    }
+  });
+}
+
 const VideoStream: React.FC<{
   stream: MediaStream | null | undefined;
   muted?: boolean;
@@ -3822,14 +4392,30 @@ const VideoStream: React.FC<{
       el.srcObject = stream;
     }
     el.muted = muted;
+    el.playsInline = true;
+    let retryTimer: number | null = null;
     const tryPlay = () => {
-      el.play().catch(() => {});
+      const playPromise = el.play();
+      if (playPromise) {
+        playPromise.catch((err) => {
+          const name = err instanceof DOMException || err instanceof Error ? err.name : '';
+          if (name === 'AbortError' && retryTimer === null) {
+            retryTimer = window.setTimeout(() => {
+              retryTimer = null;
+              el.play().catch(() => {});
+            }, 150);
+          }
+        });
+      }
     };
     tryPlay();
     const tracks = stream.getVideoTracks();
     tracks.forEach((t) => t.addEventListener('unmute', tryPlay));
+    stream.addEventListener('addtrack', tryPlay);
     return () => {
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
       tracks.forEach((t) => t.removeEventListener('unmute', tryPlay));
+      stream.removeEventListener('addtrack', tryPlay);
     };
   }, [stream, muted]);
   return (
@@ -3839,6 +4425,9 @@ const VideoStream: React.FC<{
       playsInline
       muted={muted}
       onLoadedMetadata={(e) => {
+        e.currentTarget.play().catch(() => {});
+      }}
+      onCanPlay={(e) => {
         e.currentTarget.play().catch(() => {});
       }}
       className={className}
@@ -3860,6 +4449,15 @@ const AudioStream: React.FC<{
     blockedRef.current = onAutoplayBlocked;
     playingRef.current = onAudioPlaying;
   }, [onAutoplayBlocked, onAudioPlaying]);
+
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    activeRemoteAudioElements.add(el);
+    return () => {
+      activeRemoteAudioElements.delete(el);
+    };
+  }, []);
 
   useEffect(() => {
     const el = audioRef.current;
@@ -3888,7 +4486,9 @@ const AudioStream: React.FC<{
             } else if (name === 'AbortError' && retryTimer === null) {
               retryTimer = window.setTimeout(() => {
                 retryTimer = null;
-                el.play().catch(() => {});
+                el.play()
+                  .then(() => playingRef.current?.())
+                  .catch(() => {});
               }, 150);
             }
           });
@@ -3897,9 +4497,11 @@ const AudioStream: React.FC<{
     tryPlay();
     const audioTracks = stream.getAudioTracks();
     audioTracks.forEach((t) => t.addEventListener('unmute', tryPlay));
+    stream.addEventListener('addtrack', tryPlay);
     return () => {
       if (retryTimer !== null) window.clearTimeout(retryTimer);
       audioTracks.forEach((t) => t.removeEventListener('unmute', tryPlay));
+      stream.removeEventListener('addtrack', tryPlay);
     };
   }, [stream, unlockTick]);
 
@@ -3908,6 +4510,20 @@ const AudioStream: React.FC<{
       ref={audioRef}
       autoPlay
       playsInline
+      onPlaying={() => playingRef.current?.()}
+      onCanPlay={(e) => {
+        e.currentTarget.volume = 1;
+        e.currentTarget.muted = false;
+        e.currentTarget
+          .play()
+          .then(() => playingRef.current?.())
+          .catch((err) => {
+            const name = err instanceof DOMException || err instanceof Error ? err.name : '';
+            if (name === 'NotAllowedError') {
+              blockedRef.current?.();
+            }
+          });
+      }}
       onLoadedMetadata={(e) => {
         e.currentTarget.volume = 1;
         e.currentTarget.muted = false;
@@ -3921,7 +4537,6 @@ const AudioStream: React.FC<{
             }
           });
       }}
-      className="sr-only"
     />
   );
 };
@@ -3929,16 +4544,21 @@ const AudioStream: React.FC<{
 const RemoteAudioLayer: React.FC<{
   remoteMedia: Record<string, RemotePeerMedia>;
   selfSocketId: string | null;
+  selfIdentity?: string | null;
   unlockTick: number;
   onAutoplayBlocked: () => void;
   onAudioPlaying: () => void;
-}> = ({ remoteMedia, selfSocketId, unlockTick, onAutoplayBlocked, onAudioPlaying }) => {
+}> = ({ remoteMedia, selfSocketId, selfIdentity, unlockTick, onAutoplayBlocked, onAudioPlaying }) => {
   const entries = Object.entries(remoteMedia).filter(
-    ([sid, media]) => sid !== selfSocketId && media.audioStream && media.audioStream.getAudioTracks().length > 0
+    ([sid, media]) =>
+      sid !== selfSocketId &&
+      sid !== selfIdentity &&
+      media.audioStream &&
+      media.audioStream.getAudioTracks().length > 0
   );
   if (entries.length === 0) return null;
   return (
-    <div aria-hidden="true" className="sr-only">
+    <div className="fixed w-0 h-0 opacity-0 pointer-events-none overflow-hidden">
       {entries.map(([sid, media]) => (
         <AudioStream
           key={sid}
@@ -3992,6 +4612,7 @@ const ClassroomPage: React.FC = () => {
     muteAllStudents,
     setGlobalChat,
     sendChatMessage,
+    unlockRemoteAudio,
   } = useClassroomRealtime({
     token: sessionToken,
     classId: activeClass?.id ?? null,
@@ -4017,6 +4638,7 @@ const ClassroomPage: React.FC = () => {
   );
   const chatListRef = useRef<HTMLDivElement | null>(null);
   const prevMsgCountRef = useRef<number>(0);
+  const prevRaisedHandIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -4060,6 +4682,22 @@ const ClassroomPage: React.FC = () => {
   }, [isChatVisible]);
 
   useEffect(() => {
+    const currentRaised = participants.filter((p) => p.handRaised);
+    const prevSet = prevRaisedHandIdsRef.current;
+    if (isTeacher) {
+      const newlyRaised = currentRaised.filter(
+        (p) => p.role === 'student' && !prevSet.has(p.socketId)
+      );
+      if (newlyRaised.length === 1) {
+        showToast(`${newlyRaised[0].name} دست خود را بالا برد`);
+      } else if (newlyRaised.length > 1) {
+        showToast(`${toPersianDigits(newlyRaised.length)} دانش‌آموز دست خود را بالا بردند`);
+      }
+    }
+    prevRaisedHandIdsRef.current = new Set(currentRaised.map((p) => p.socketId));
+  }, [participants, isTeacher, showToast]);
+
+  useEffect(() => {
     if (chatListRef.current) {
       chatListRef.current.scrollTop = chatListRef.current.scrollHeight;
     }
@@ -4068,25 +4706,41 @@ const ClassroomPage: React.FC = () => {
   useEffect(() => {
     if (!audioAutoplayBlocked) return;
     const unlock = () => {
+      // Must invoke el.play() / LiveKit startAudio() synchronously inside user gesture stack
+      unlockRemoteAudio();
       setAudioUnlockTick((n) => n + 1);
     };
     window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('touchstart', unlock, { once: true });
     window.addEventListener('keydown', unlock, { once: true });
     return () => {
       window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('touchstart', unlock);
       window.removeEventListener('keydown', unlock);
     };
-  }, [audioAutoplayBlocked]);
+  }, [audioAutoplayBlocked, unlockRemoteAudio]);
 
   if (!activeClass) return null;
 
   const handleUnlockRemoteAudio = () => {
+    unlockRemoteAudio();
     setAudioAutoplayBlocked(false);
     setAudioUnlockTick((n) => n + 1);
   };
 
+  const handleToggleMic = () => {
+    unlockRemoteAudio();
+    void toggleMic();
+  };
+
+  const handleToggleCamera = () => {
+    unlockRemoteAudio();
+    void toggleCamera();
+  };
+
   const handleSendChat = (e: React.FormEvent) => {
     e.preventDefault();
+    unlockRemoteAudio();
     if (!chatText.trim()) return;
     sendChatMessage(chatText);
     setChatText('');
@@ -4103,6 +4757,7 @@ const ClassroomPage: React.FC = () => {
   const canSendChat = isTeacher || globalChatEnabled;
   const selfName = isTeacher ? teacherName : studentName;
   const activeMicUsers = participants.filter((p) => p.micOn && p.micAllowed);
+  const raisedHandUsers = participants.filter((p) => p.handRaised);
   const liveTeacher = participants.find((p) => p.role === 'teacher');
   const liveStudents = participants.filter((p) => p.role === 'student');
 
@@ -4113,16 +4768,22 @@ const ClassroomPage: React.FC = () => {
     if (p.socketId === selfSocketId) {
       return { primaryStream: localStream, screenStream: localScreenStream };
     }
-    const media = remoteMedia[p.socketId];
+    const media = remoteMedia[p.socketId] || remoteMedia[`${p.role}:${p.userId}`];
     if (!media) return { primaryStream: null, screenStream: null };
     const videos = media.videoEntries || [];
-    const screenEntry =
-      p.screenSharing && p.screenStreamId
-        ? videos.find((entry) => entry.id === p.screenStreamId) ||
-          (videos.length > 1 ? videos[videos.length - 1] : null)
-        : null;
+    const isUnmutedLive = (entry: { stream: MediaStream }) =>
+      entry.stream.getVideoTracks().some((t) => t.readyState === 'live' && !t.muted);
+    const screenEntry = p.screenSharing
+      ? videos.find(
+          (entry) =>
+            entry.id === '__screen__' || (p.screenStreamId && entry.id === p.screenStreamId)
+        ) || (videos.length > 1 ? videos[videos.length - 1] : null)
+      : null;
+    const cameraCandidates = videos.filter(
+      (entry) => !screenEntry || entry.trackId !== screenEntry.trackId
+    );
     const cameraEntry =
-      videos.find((entry) => !screenEntry || entry.trackId !== screenEntry.trackId) || null;
+      cameraCandidates.find(isUnmutedLive) || cameraCandidates[0] || null;
     return {
       primaryStream: cameraEntry?.stream ?? null,
       screenStream: screenEntry?.stream ?? null,
@@ -4140,11 +4801,13 @@ const ClassroomPage: React.FC = () => {
         name: r.name,
         micAllowed: live ? live.micAllowed : r.micAllowed,
         micOn: live ? live.micOn : false,
+        handRaised: live ? live.handRaised : false,
         online: Boolean(live),
         avatar: live?.avatar,
       };
     })
-    .filter((item) => item.name.includes(studentSearch.trim()));
+    .filter((item) => item.name.includes(studentSearch.trim()))
+    .sort((a, b) => Number(b.handRaised) - Number(a.handRaised) || Number(b.online) - Number(a.online));
 
   const teacherMedia = getParticipantMedia(liveTeacher);
   const teacherStream = teacherMedia.primaryStream;
@@ -4431,6 +5094,46 @@ const ClassroomPage: React.FC = () => {
                   </div>
                 )}
 
+                {raisedHandUsers.length > 0 && (
+                  <div className="rounded-xl p-2.5 bg-primary-container/20 border border-primary-container/50">
+                    <span className="text-label-md text-inverse-primary flex items-center gap-1.5 px-1 mb-2 font-bold">
+                      <span className="material-symbols-outlined text-[16px]">front_hand</span>
+                      دست‌های بالارفته ({toPersianDigits(raisedHandUsers.length)})
+                    </span>
+                    <ul className="space-y-1.5">
+                      {raisedHandUsers.map((p) => (
+                        <li
+                          key={`hand-${p.socketId}`}
+                          className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-on-primary-fixed/70 gap-2"
+                        >
+                          <span className="text-label-lg text-on-primary truncate flex items-center gap-1.5">
+                            <span className="material-symbols-outlined text-inverse-primary text-[16px]">
+                              front_hand
+                            </span>
+                            <span className="truncate">{p.name}</span>
+                          </span>
+                          {isTeacher && p.role === 'student' && (
+                            <button
+                              type="button"
+                              onClick={() => setStudentMicPermission(p.userId, !p.micAllowed)}
+                              className={`shrink-0 px-2.5 min-h-[32px] rounded text-label-sm flex items-center gap-1 ${
+                                p.micAllowed
+                                  ? 'bg-tertiary text-on-tertiary'
+                                  : 'bg-primary-container text-on-primary'
+                              }`}
+                            >
+                              <span className="material-symbols-outlined text-[14px]">
+                                {p.micAllowed ? 'mic' : 'mic_off'}
+                              </span>
+                              <span>{p.micAllowed ? 'مجاز' : 'اجازه صحبت'}</span>
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
                 <div>
                   <span className="text-label-md text-tertiary-fixed-dim flex items-center gap-1.5 px-1 mb-2">
                     <span className="w-2 h-2 rounded-full bg-tertiary-fixed-dim"></span>
@@ -4465,18 +5168,27 @@ const ClassroomPage: React.FC = () => {
                     {participants.map((p) => (
                       <li
                         key={p.socketId}
-                        className="flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-on-secondary-fixed-variant/30 gap-2"
+                        className={`flex items-center justify-between px-2.5 py-2 rounded-lg gap-2 ${
+                          p.handRaised
+                            ? 'bg-primary-container/20 border border-primary-container/40'
+                            : 'hover:bg-on-secondary-fixed-variant/30'
+                        }`}
                       >
-                        <span className="text-body-md text-inverse-on-surface truncate">
-                          {p.name}
-                          {p.role === 'teacher' ? ' (مدرس)' : ''}
-                        </span>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-body-md text-inverse-on-surface truncate flex items-center gap-1.5 min-w-0">
                           {p.handRaised && (
-                            <span className="material-symbols-outlined text-inverse-primary text-[16px]">
+                            <span
+                              title="دست بالا"
+                              className="material-symbols-outlined text-inverse-primary text-[17px] shrink-0"
+                            >
                               front_hand
                             </span>
                           )}
+                          <span className="truncate">
+                            {p.name}
+                            {p.role === 'teacher' ? ' (مدرس)' : ''}
+                          </span>
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
                           {isTeacher && p.role === 'student' ? (
                             <button
                               type="button"
@@ -4587,7 +5299,7 @@ const ClassroomPage: React.FC = () => {
           <div className="flex items-center justify-center flex-wrap gap-2 sm:gap-3.5">
             <button
               type="button"
-              onClick={toggleMic}
+              onClick={handleToggleMic}
               aria-label="میکروفون"
               className="flex items-center justify-center gap-2 px-3 sm:px-4 min-w-[44px] h-11 rounded-full bg-on-secondary-fixed-variant/70 hover:bg-on-secondary-fixed-variant text-on-primary"
             >
@@ -4601,7 +5313,7 @@ const ClassroomPage: React.FC = () => {
 
             <button
               type="button"
-              onClick={toggleCamera}
+              onClick={handleToggleCamera}
               aria-label="دوربین"
               className="flex items-center justify-center gap-2 px-3 sm:px-4 min-w-[44px] h-11 rounded-full bg-on-secondary-fixed-variant/70 hover:bg-on-secondary-fixed-variant text-on-primary"
             >
@@ -4775,13 +5487,23 @@ const ClassroomPage: React.FC = () => {
                   return (
                     <div
                       key={student.socketId}
-                      className="w-36 sm:w-44 lg:w-full rounded-xl overflow-hidden relative aspect-video shadow-sm shrink-0 bg-surface-container-low border border-outline-variant/40 flex flex-col items-center justify-center gap-2"
+                      className={`w-36 sm:w-44 lg:w-full rounded-xl overflow-hidden relative aspect-video shadow-sm shrink-0 bg-surface-container-low flex flex-col items-center justify-center gap-2 ${
+                        student.handRaised
+                          ? 'border-2 border-primary-container'
+                          : 'border border-outline-variant/40'
+                      }`}
                     >
                       {hasVideo ? (
                         <VideoStream stream={stream} muted={true} />
                       ) : (
                         <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-secondary-container text-on-secondary-fixed flex items-center justify-center text-title-md overflow-hidden">
                           <AvatarImage src={student.avatar} alt={student.name} fallbackText={student.name} />
+                        </div>
+                      )}
+                      {student.handRaised && (
+                        <div className="absolute top-1.5 right-1.5 bg-primary-container/95 text-on-primary px-2 py-0.5 rounded-full flex items-center gap-1 shadow-xs">
+                          <span className="material-symbols-outlined text-[13px]">front_hand</span>
+                          <span className="text-[10px] font-bold">دست بالا</span>
                         </div>
                       )}
                       <div className="absolute bottom-1.5 right-1.5 left-1.5 flex items-center justify-between gap-1">
@@ -4810,7 +5532,7 @@ const ClassroomPage: React.FC = () => {
               <button
                 type="button"
                 title="میکروفون"
-                onClick={toggleMic}
+                onClick={handleToggleMic}
                 className="w-11 h-11 rounded-full bg-surface-dim/20 hover:bg-surface-dim/30 flex items-center justify-center shrink-0"
               >
                 <span className={`material-symbols-outlined text-[22px] ${micOn && micAllowed ? 'text-tertiary-fixed-dim' : 'text-error'}`}>
@@ -4820,7 +5542,7 @@ const ClassroomPage: React.FC = () => {
               <button
                 type="button"
                 title="دوربین"
-                onClick={toggleCamera}
+                onClick={handleToggleCamera}
                 className="w-11 h-11 rounded-full bg-surface-dim/20 hover:bg-surface-dim/30 flex items-center justify-center shrink-0"
               >
                 <span className={`material-symbols-outlined text-[22px] ${cameraOn ? 'text-tertiary-fixed-dim' : 'text-error'}`}>
@@ -4945,6 +5667,12 @@ const ClassroomPage: React.FC = () => {
                   >
                     <span className="material-symbols-outlined text-[17px]">group</span>
                     <span>اعضا ({toPersianDigits(participants.length)})</span>
+                    {raisedHandUsers.length > 0 && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-primary-container text-on-primary text-[11px] font-bold">
+                        <span className="material-symbols-outlined text-[12px]">front_hand</span>
+                        <span>{toPersianDigits(raisedHandUsers.length)}</span>
+                      </span>
+                    )}
                   </button>
                   <button
                     type="button"
@@ -4966,7 +5694,7 @@ const ClassroomPage: React.FC = () => {
                 <section className="bg-surface-container-low rounded-xl p-3.5 border border-outline-variant/40 grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={toggleMic}
+                    onClick={handleToggleMic}
                     className={`flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 rounded-lg text-label-md sm:text-label-lg ${
                       micOn && micAllowed ? 'bg-tertiary text-on-tertiary' : 'bg-error text-on-error'
                     }`}
@@ -4978,7 +5706,7 @@ const ClassroomPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={toggleCamera}
+                    onClick={handleToggleCamera}
                     className={`flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 rounded-lg text-label-md sm:text-label-lg ${
                       cameraOn ? 'bg-primary text-on-primary' : 'bg-error text-on-error'
                     }`}
@@ -5021,6 +5749,58 @@ const ClassroomPage: React.FC = () => {
                     </button>
                   </section>
                 )}
+
+                <section
+                  className={`rounded-xl p-4 border space-y-2.5 ${
+                    raisedHandUsers.length > 0
+                      ? 'bg-primary-container/15 border-primary-container/50'
+                      : 'bg-surface-container-low border-outline-variant/40'
+                  }`}
+                >
+                  <span className="text-label-lg text-on-surface flex items-center gap-1.5 font-bold">
+                    <span className="material-symbols-outlined text-[18px] text-primary">front_hand</span>
+                    <span>دست‌های بالارفته ({toPersianDigits(raisedHandUsers.length)})</span>
+                  </span>
+                  {raisedHandUsers.length === 0 ? (
+                    <p className="text-body-sm text-on-surface-variant">
+                      هنوز دانش‌آموزی دست خود را بالا نبرده است.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {raisedHandUsers.map((u) => (
+                        <div
+                          key={`raised-${u.socketId}`}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-surface-container-lowest border border-primary-container/30"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="material-symbols-outlined text-[17px] text-primary shrink-0">
+                              front_hand
+                            </span>
+                            <span className="text-label-md text-on-surface font-medium truncate">
+                              {u.name}
+                            </span>
+                          </div>
+                          {isTeacher && u.role === 'student' && (
+                            <button
+                              type="button"
+                              onClick={() => setStudentMicPermission(u.userId, !u.micAllowed)}
+                              className={`shrink-0 flex items-center gap-1 px-2.5 min-h-[34px] rounded-lg text-label-sm ${
+                                u.micAllowed
+                                  ? 'bg-tertiary text-on-tertiary'
+                                  : 'bg-primary text-on-primary'
+                              }`}
+                            >
+                              <span className="material-symbols-outlined text-[15px]">
+                                {u.micAllowed ? 'mic' : 'mic_off'}
+                              </span>
+                              <span>{u.micAllowed ? 'مجاز' : 'اجازه میکروفون'}</span>
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
 
                 <section className="bg-surface-container-low rounded-xl p-4 border border-outline-variant/40 space-y-2">
                   <span className="text-label-lg text-on-surface block">
@@ -5065,10 +5845,25 @@ const ClassroomPage: React.FC = () => {
                     {teacherControlList.map((student) => (
                       <div
                         key={student.userId}
-                        className="flex items-center justify-between p-3 rounded-xl bg-surface-container-lowest border border-outline-variant/50 gap-2"
+                        className={`flex items-center justify-between p-3 rounded-xl gap-2 ${
+                          student.handRaised
+                            ? 'bg-primary-container/10 border-2 border-primary-container/60'
+                            : 'bg-surface-container-lowest border border-outline-variant/50'
+                        }`}
                       >
                         <div className="min-w-0">
-                          <p className="text-label-lg text-on-surface truncate">{student.name}</p>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <p className="text-label-lg text-on-surface truncate">{student.name}</p>
+                            {student.handRaised && (
+                              <span
+                                title="دست بالارفته"
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-primary-container text-on-primary text-[11px] font-bold shrink-0"
+                              >
+                                <span className="material-symbols-outlined text-[13px]">front_hand</span>
+                                <span>دست بالا</span>
+                              </span>
+                            )}
+                          </div>
                           <span className={`text-label-sm ${student.online ? 'text-tertiary' : 'text-on-surface-variant'}`}>
                             {student.online ? 'حاضر در کلاس' : 'آفلاین'}
                           </span>
@@ -5166,6 +5961,7 @@ const ClassroomPage: React.FC = () => {
       <RemoteAudioLayer
         remoteMedia={remoteMedia}
         selfSocketId={selfSocketId}
+        selfIdentity={role && selfUserId ? `${role}:${selfUserId}` : null}
         unlockTick={audioUnlockTick}
         onAutoplayBlocked={() => setAudioAutoplayBlocked(true)}
         onAudioPlaying={() => setAudioAutoplayBlocked(false)}
